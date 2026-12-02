@@ -135,17 +135,21 @@ const KEY = 'yi-lang';
 export function initialLang() {
   const q = new URLSearchParams(location.search).get('lang');
   if (q === 'zh' || q === 'en') return q;
-  const saved = localStorage.getItem(KEY);
-  if (saved === 'zh' || saved === 'en') return saved;
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved === 'zh' || saved === 'en') return saved;
+  } catch { /* storage unavailable */ }
   return 'en';
 }
 
 export function saveLang(lang) {
-  localStorage.setItem(KEY, lang);
-  const url = new URL(location.href);
-  if (lang === 'en') url.searchParams.delete('lang');
-  else url.searchParams.set('lang', lang);
-  history.replaceState(null, '', url);
+  try {
+    localStorage.setItem(KEY, lang);
+    const url = new URL(location.href);
+    if (lang === 'en') url.searchParams.delete('lang');
+    else url.searchParams.set('lang', lang);
+    history.replaceState(null, '', url);
+  } catch { /* sandboxed frame */ }
 }
 
 export const t = (lang, key, vars = {}) =>

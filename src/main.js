@@ -522,7 +522,7 @@ function initOrigins() {
 const BAG_KEY = 'yi-bag';
 let bag = {};
 try { bag = JSON.parse(localStorage.getItem(BAG_KEY)) || {}; } catch { bag = {}; }
-const saveBag = () => localStorage.setItem(BAG_KEY, JSON.stringify(bag));
+const saveBag = () => { try { localStorage.setItem(BAG_KEY, JSON.stringify(bag)); } catch { /* storage unavailable */ } };
 
 function renderBag() {
   const list = $('.bag__items');
