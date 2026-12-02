@@ -45,8 +45,8 @@ function renderPanels() {
     <article class="panel ${below ? 'panel--below' : ''}" data-tea="${tea.no}" style="--lf:${tea.line}" aria-labelledby="pn-${i}">
       <span class="panel__han" aria-hidden="true" data-tf="${i}:alt"></span>
       <figure class="panel__photo" data-cursor="view">
-        <img class="tint" src="/img/${tea.img}.webp" alt="" loading="lazy" />
-        <img class="true" src="/img/${tea.img}.webp" alt="" loading="lazy" />
+        <img class="tint" src="img/${tea.img}.webp" alt="" loading="lazy" />
+        <img class="true" src="img/${tea.img}.webp" alt="" loading="lazy" />
       </figure>
       <div class="panel__above">${below ? '' : name}</div>
       <div class="panel__below">${below ? name : ''}${info}</div>
@@ -69,9 +69,9 @@ function renderOrigins() {
       <span class="origin__place" data-tf="${i}:origin"></span>
       <span class="origin__han" data-tf-other="${i}:origin"></span>
       <span class="origin__tea" data-tf="${i}:name"></span>
-      <img class="origin__img" src="/img/${tea.img}.webp" alt="" loading="lazy" />
+      <img class="origin__img" src="img/${tea.img}.webp" alt="" loading="lazy" />
     </li>`).join('');
-  $('.origins__float-inner').innerHTML = teas.map((tea) => `<img src="/img/${tea.img}.webp" alt="" />`).join('');
+  $('.origins__float-inner').innerHTML = teas.map((tea) => `<img src="img/${tea.img}.webp" alt="" />`).join('');
 }
 
 function renderShop() {
@@ -409,7 +409,7 @@ function selectTea(i) {
   $('.vessel').dataset.tea = tea.no;
   $('.ritual__photo').dataset.tea = tea.no;
   const img = $('.ritual__photo img');
-  gsap.to(img, { opacity: 0, duration: 0.25, onComplete: () => { img.src = `/img/${tea.img}.webp`; gsap.to(img, { opacity: 1, duration: 0.5 }); } });
+  gsap.to(img, { opacity: 0, duration: 0.25, onComplete: () => { img.src = `img/${tea.img}.webp`; gsap.to(img, { opacity: 1, duration: 0.5 }); } });
   resetVessel();
   $('.ritual__verdict').textContent = '';
   updateRitualLabels();
@@ -536,9 +536,9 @@ function renderBag() {
       <div>
         <p class="bag__item-name">${esc(tf(tea).name)}</p>
         <div class="bag__qty">
-          <button type="button" data-dec="${i}" aria-label="${esc(T('bag.remove'))}"><img src="/icons/minus.svg" alt="" /></button>
+          <button type="button" data-dec="${i}" aria-label="${esc(T('bag.remove'))}"><img src="icons/minus.svg" alt="" /></button>
           <span>${q}</span>
-          <button type="button" data-inc="${i}" aria-label="+"><img src="/icons/plus.svg" alt="" /></button>
+          <button type="button" data-inc="${i}" aria-label="+"><img src="icons/plus.svg" alt="" /></button>
         </div>
       </div>
       <span class="bag__line-price">${money(lang, tea.usd * q, tea.cny * q)}</span>
