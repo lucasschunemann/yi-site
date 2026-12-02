@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>yī 一, six Chinese teas ordered by oxidation</title>
+  <meta name="description" content="yī sells six Chinese teas, ordered by how long the leaf has met the air." />
+  <meta name="theme-color" content="#FAFAF8" />
+  <link rel="icon" href="/logo/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/logo/app-icon.svg" />
+  <link rel="preload" href="/fonts/PlusJakartaSans-Variable.woff2" as="font" type="font/woff2" crossorigin />
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+
+  <!-- Intro: the line is drawn, then the page opens along it -->
+  <div class="intro" aria-hidden="true">
+    <div class="intro__half intro__half--top"></div>
+    <div class="intro__half intro__half--bottom"></div>
+    <p class="intro__count"><span data-i18n="loader">Oxidising</span> <span class="intro__num">0</span>%</p>
+  </div>
+
+  <!-- The line: one horizontal rule that runs through the whole site -->
+  <div class="line" aria-hidden="true"><span class="line__label"></span></div>
+
+  <div class="cursor" aria-hidden="true"><span class="cursor__bar"></span><span class="cursor__label"></span></div>
+
+  <div class="wipe" aria-hidden="true"></div>
+
+  <header class="header">
+    <a class="header__logo" href="#top" aria-label="yī, home">
+      <svg viewBox="11 258 845 1000" aria-hidden="true"><path fill="currentColor" d="M140 1258Q116 1258 93.5 1254.0Q71 1250 54 1241V1118Q68 1122 87.0 1125.0Q106 1128 122 1128Q166 1128 185.0 1107.5Q204 1087 216 1061L253 976L251 1101L11 492H172L331 925H271L430 492H591L357 1089Q335 1145 303.0 1183.0Q271 1221 230.5 1239.5Q190 1258 140 1258ZM611.0 1038V492H761.0V1038ZM516.0 378V258H856.0V378Z"/></svg>
+    </a>
+    <nav class="header__nav" aria-label="Main">
+      <a href="#scale" data-i18n="nav.teas">Teas</a>
+      <a href="#ritual" data-i18n="nav.ritual">Ritual</a>
+      <a href="#origins" data-i18n="nav.origins">Origins</a>
+      <a href="#shop" data-i18n="nav.shop">Shop</a>
+    </nav>
+    <div class="header__tools">
+      <button class="lang" type="button" data-cursor="lang" aria-label="Switch language">
+        <span class="lang__opt" data-lang="en">EN</span><span class="lang__sep"></span><span class="lang__opt" data-lang="zh">中文</span>
+      </button>
+      <button class="bag-btn" type="button" aria-haspopup="dialog" aria-controls="bag">
+        <span data-i18n="bag.label">Bag</span> <span class="bag-btn__count">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 1. Hero -->
+    <section class="hero" id="top" data-fg="ink" data-line="0.5">
+      <h1 class="hero__title" aria-label="One leaf, six teas.">
+        <span class="hero__row" data-i18n="hero.l1" data-split>One leaf,</span>
+        <span class="hero__row hero__row--2" data-i18n="hero.l2" data-split>six teas.</span>
+      </h1>
+      <div class="hero__foot">
+        <p class="hero__sub" data-i18n="hero.sub">yī sells six Chinese teas, ordered by how long the leaf has met the air. The lighter the word, the greener the cup.</p>
+        <p class="hero__cue"><span class="hero__cue-bar"></span><span data-i18n="hero.cue">Scroll to oxidise</span></p>
+      </div>
+      <div class="hero__ramp" aria-hidden="true">
+        <span data-tea="01"></span><span data-tea="02"></span><span data-tea="03"></span><span data-tea="04"></span><span data-tea="05"></span><span data-tea="06"></span>
+      </div>
+    </section>
+
+    <!-- 2. The line opens into the landscape -->
+    <section class="slit" data-fg="paper" data-line="0.5">
+      <div class="slit__stage">
+        <div class="slit__window">
+          <img src="/img/terraces.webp" alt="Terraced tea and rice fields climbing a green valley in southern China" />
+        </div>
+        <p class="slit__text" data-i18n="slit.text" data-words>Picked by hand in six regions of China, from the shores of West Lake to the cliffs of Wuyi.</p>
+      </div>
+    </section>
+
+    <!-- 3. The oxidation scale: horizontal, the line rises with each tea -->
+    <section class="scale" id="scale" aria-label="The six teas" data-line="scale">
+      <div class="scale__hud" aria-hidden="true">
+        <span class="scale__hud-label" data-i18n="scale.label">Oxidation</span>
+        <span class="scale__hud-num">10</span><span class="scale__hud-pct">%</span>
+        <span class="scale__pips"></span>
+      </div>
+      <div class="scale__track"></div>
+    </section>
+
+    <!-- 4. Manifesto: every word gains weight as it is read -->
+    <section class="manifesto" data-fg="ink" data-line="0.12">
+      <p class="manifesto__text" data-i18n="manifesto" data-words>Weight is oxidation. Every tea name here is set in the weight of its leaf. Longjing barely presses the page at 200. Lapsang sits at 800, dense as its smoke. Read the shelf the way you would read a cup: by how much light gets through.</p>
+    </section>
+
+    <!-- 5. A drifting strip of the ritual -->
+    <section class="strip" data-fg="ink" data-line="none" aria-label="The ritual in pictures">
+      <div class="strip__row">
+        <figure data-tea="05"><img src="/img/claypot.webp" alt="A clay teapot and a cup of dark tea on a bamboo tray" loading="lazy" /></figure>
+        <figure data-tea="01"><img src="/img/spoons.webp" alt="Spoons holding several kinds of loose leaf tea" loading="lazy" /></figure>
+        <figure data-tea="04"><img src="/img/glasspot.webp" alt="A glass teapot with leaves unfurling in amber tea" loading="lazy" /></figure>
+        <figure data-tea="03"><img src="/img/cupleaves.webp" alt="A cup of tea seen from above, surrounded by green leaves" loading="lazy" /></figure>
+        <figure data-tea="06"><img src="/img/bowl.webp" alt="A bowl of dark tea on linen with scattered dry leaves" loading="lazy" /></figure>
+        <figure data-tea="02"><img src="/img/whitepot.webp" alt="A white porcelain teapot beside a cup on a wooden board" loading="lazy" /></figure>
+        <figure data-tea="04"><img src="/img/jars.webp" alt="Glass jars filled with loose tea and dried herbs" loading="lazy" /></figure>
+      </div>
+      <p class="strip__caption" data-i18n="strip">Six teas, one ritual</p>
+    </section>
+
+    <!-- 6. Ritual: press and hold to steep -->
+    <section class="ritual" id="ritual" data-fg="paper" data-line="none">
+      <div class="ritual__intro">
+        <h2 class="ritual__title" data-i18n="ritual.title">Steep by feel.</h2>
+        <p class="ritual__sub" data-i18n="ritual.sub">Pick a tea, then press and hold. Let go when you think the cup is ready.</p>
+        <div class="ritual__picker" role="radiogroup" aria-label="Tea"></div>
+      </div>
+      <div class="ritual__bench">
+        <div class="vessel" data-tea="05">
+          <div class="vessel__liquid"></div>
+          <div class="vessel__mark"><span class="vessel__mark-label"></span></div>
+          <div class="vessel__time"><span class="vessel__secs">0.0</span><small>s</small></div>
+        </div>
+        <button class="hold" type="button" data-cursor="hold">
+          <span class="hold__fill"></span>
+          <span class="hold__text" data-i18n="ritual.hold">Hold to steep</span>
+        </button>
+        <p class="ritual__verdict" aria-live="polite"></p>
+      </div>
+      <figure class="ritual__photo" data-tea="05"><img src="/img/claypot.webp" alt="" loading="lazy" /></figure>
+    </section>
+
+    <!-- 7. Origins: hover a row to see the place -->
+    <section class="origins" id="origins" data-fg="ink" data-line="none">
+      <h2 class="section-title" data-i18n="origins.title">Where the leaves grow</h2>
+      <ol class="origins__list"></ol>
+      <div class="origins__float" aria-hidden="true"><div class="origins__float-inner"></div></div>
+    </section>
+
+    <!-- 8. Shop -->
+    <section class="shop" id="shop" data-fg="ink" data-line="none">
+      <div class="shop__head">
+        <h2 class="section-title" data-i18n="shop.title">The shelf</h2>
+        <p class="shop__sub" data-i18n="shop.sub">50 g canisters. The line on each one marks its oxidation.</p>
+      </div>
+      <ul class="shop__grid"></ul>
+    </section>
+  </main>
+
+  <footer class="footer" data-tea="06" data-fg="paper" data-line="0.76">
+    <div class="footer__stroke" aria-hidden="true"></div>
+    <div class="footer__grid">
+      <form class="letter" novalidate>
+        <h2 class="letter__title" data-i18n="footer.title">Letters from the leaf</h2>
+        <p class="letter__sub" data-i18n="footer.sub">One email per harvest. No more.</p>
+        <label class="visually-hidden" for="email" data-i18n="footer.placeholder">Email address</label>
+        <div class="letter__row">
+          <input id="email" type="email" autocomplete="email" required data-i18n-ph="footer.placeholder" placeholder="Email address" />
+          <button type="submit" data-i18n="footer.subscribe">Subscribe</button>
+        </div>
+        <p class="letter__msg" aria-live="polite"></p>
+      </form>
+      <div class="footer__mark">
+        <img src="/logo/yi-wordmark-paper.svg" alt="yī" width="120" />
+      </div>
+    </div>
+    <p class="footer__note" data-i18n="footer.note">yī is a fictional brand created for a portfolio study. Photography from Unsplash.</p>
+  </footer>
+
+  <aside class="bag" id="bag" role="dialog" aria-modal="true" aria-labelledby="bag-title" hidden>
+    <div class="bag__scrim" data-close></div>
+    <div class="bag__panel">
+      <div class="bag__head">
+        <h2 id="bag-title" data-i18n="bag.title">Your bag</h2>
+        <button class="bag__close" type="button" data-close data-i18n="bag.close">Close</button>
+      </div>
+      <ul class="bag__items"></ul>
+      <p class="bag__empty" data-i18n="bag.empty">Your bag is empty. Pick a tea from the shelf.</p>
+      <div class="bag__foot">
+        <p class="bag__total"><span data-i18n="bag.total">Total</span> <strong class="bag__sum"></strong></p>
+        <button class="btn-signal" type="button" data-i18n="bag.checkout">Check out</button>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
