@@ -1,4 +1,5 @@
-import { process, box, compare, journal, faq, sitemap } from './content.js';
+import { process, box, compare, faq, sitemap } from './content.js';
+import { journal } from './journal.js';
 
 // ctx: { lang, T, teas, esc, price, gsap, ScrollTrigger, reduce, $, $$ }
 
@@ -99,8 +100,7 @@ export function renderJournal(ctx) {
   const { $, esc } = ctx;
   const j = journal[ctx.lang];
   $('.journal__grid').innerHTML = j.stories.map((s, i) => `
-    <article class="story ${i === 0 ? 'story--lead' : ''}" data-tea="${s.tea}">
-      <button class="story__hit" type="button" data-story="${i}" aria-label="${esc(j.read)}: ${esc(s.title)}"></button>
+    <a class="story ${i === 0 ? 'story--lead' : ''}" data-tea="${s.tea}" href="?story=${s.slug}">
       <figure class="story__img"><img src="img/${s.img}.webp" alt="" loading="lazy" /></figure>
       <div class="story__text">
         <p class="story__meta">${esc(s.place)}</p>
@@ -108,35 +108,66 @@ export function renderJournal(ctx) {
         <p class="story__dek">${esc(s.dek)}</p>
         <p class="story__read"><span>${esc(j.read)}</span><span class="story__mins">${esc(j.mins.replace('{n}', s.mins))}</span></p>
       </div>
-    </article>`).join('');
+    </a>`).join('');
 }
 
-export function initJournal(ctx) {
-  const { $, esc } = ctx;
-  const dlg = $('.reader');
-  let opener = null;
-  $('.journal__grid').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-story]');
-    if (!b) return;
-    const j = journal[ctx.lang];
-    const s = j.stories[+b.dataset.story];
-    $('.reader__body').innerHTML = `
-      <figure class="reader__img" data-tea="${s.tea}"><img src="img/${s.img}.webp" alt="" /></figure>
-      <div class="reader__text">
-        <p class="story__meta">${esc(s.place)}</p>
-        <h2 id="reader-title" class="reader__title">${esc(s.title)}</h2>
-        <p class="reader__dek">${esc(s.dek)}</p>
-        ${s.body.map((p) => `<p>${esc(p)}</p>`).join('')}
-      </div>`;
-    opener = b;
-    ctx.onModal?.(true);
-    dlg.showModal();
-    dlg.scrollTop = 0;
-  });
-  const close = () => dlg.close();
-  $('.reader__close').addEventListener('click', close);
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
-  dlg.addEventListener('close', () => { ctx.onModal?.(false); opener?.focus(); });
+export const storyExists = (slug) => journal.en.stories.some((s) => s.slug === slug);
+export const storyTitle = (lang, slug) => journal[lang].stories.find((s) => s.slug === slug)?.title;
+
+export function renderArticle(ctx, slug) {
+  const { $, esc, teas, price, T } = ctx;
+  const j = journal[ctx.lang];
+  const idx = j.stories.findIndex((s) => s.slug === slug);
+  const s = j.stories[idx];
+  const next = j.stories[(idx + 1) % j.stories.length];
+  const tea = teas.find((t) => t.no === s.tea);
+  const ti = teas.indexOf(tea);
+  const x = tea[ctx.lang];
+  const block = (b) => {
+    if (b.lede) return `<p class="art__lede">${esc(b.lede)}</p>`;
+    if (b.p) return `<p>${esc(b.p)}</p>`;
+    if (b.h) return `<h2 class="art__h">${esc(b.h)}</h2>`;
+    if (b.img) return `<figure class="art__fig reveal-img"><div class="art__fig-frame"><img src="img/${b.img}.webp" alt="" loading="lazy" /></div><figcaption>${esc(b.cap)}</figcaption></figure>`;
+    if (b.quote) return `<blockquote class="art__quote"><p>${esc(b.quote)}</p></blockquote>`;
+    if (b.note) return `<aside class="art__note"><h3>${esc(b.note.title)}</h3><p>${esc(b.note.text)}</p></aside>`;
+    return '';
+  };
+  $('#article').innerHTML = `
+    <article class="art" data-tea="${s.tea}">
+      <header class="art__head">
+        <a class="art__back" href="#journal"><img src="icons/arrow-left.svg" alt="" /><span>${esc(j.back)}</span></a>
+        <h1 class="art__title">${esc(s.title)}</h1>
+        <p class="art__dek">${esc(s.dek)}</p>
+        <div class="art__meta">
+          <span>${esc(s.kicker)}, ${esc(s.place)}</span>
+          <span>${esc(j.mins.replace('{n}', s.mins))}</span>
+          <button class="art__share" type="button" data-copied="${esc(j.copied)}"><span>${esc(j.share)}</span></button>
+        </div>
+      </header>
+      <figure class="art__hero"><img src="img/${s.img}.webp" alt="" /></figure>
+      <div class="art__body">${s.blocks.map(block).join('')}</div>
+      <aside class="art__tea" data-tea="${tea.no}">
+        <p class="art__tea-label">${esc(j.inStory)}</p>
+        <div class="art__tea-row">
+          <span class="art__can"><span></span></span>
+          <div class="art__tea-text">
+            <h2 class="art__tea-name">${esc(x.name)}</h2>
+            <p class="art__tea-sub">${esc(tea[ctx.lang === 'zh' ? 'en' : 'zh'].name)}, ${esc(x.kind)}, ${Math.round(tea.line * 100)}%</p>
+            <p class="art__tea-notes">${esc(x.notes)}</p>
+          </div>
+          <div class="art__tea-buy">
+            <span class="art__tea-price">${price(ctx.lang, tea)} / ${esc(T('shop.size'))}</span>
+            <button class="btn-solid" type="button" data-add="${ti}"><span>${esc(T('tea.add'))}</span></button>
+            <a class="btn-text" href="#steep" data-steep="${ti}">${esc(j.steep)}</a>
+          </div>
+        </div>
+      </aside>
+      <a class="art__next" href="?story=${next.slug}" data-tea="${next.tea}">
+        <div class="art__next-text"><p class="art__next-label">${esc(j.next)}</p><h2 class="art__next-title">${esc(next.title)}</h2><p class="art__next-dek">${esc(next.dek)}</p></div>
+        <figure class="art__next-img"><img src="img/${next.img}.webp" alt="" loading="lazy" /></figure>
+      </a>
+    </article>`;
+  return { title: s.title, tea };
 }
 
 /* ---------- FAQ ---------- */

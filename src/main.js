@@ -4,7 +4,8 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { teas, t, initialLang, saveLang, price, money } from './i18n.js';
-import { fillContent, renderProcess, initProcess, renderBox, initBox, renderCompare, renderJournal, initJournal, renderFaq, renderSitemap, boxProduct } from './sections.js';
+import { fillContent, renderProcess, initProcess, renderBox, initBox, renderCompare, renderJournal, renderFaq, renderSitemap, boxProduct, renderArticle, storyExists, storyTitle } from './sections.js';
+import { headerAutoHide, activeNav, imageReveal, smoothDetails, compareTable, dragScroll, pressMark, TICK, copyLink } from './micro.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -25,6 +26,8 @@ const tf = (tea) => tea[lang];
 
 const ctx = () => ({ lang, T, teas, esc, price, gsap, ScrollTrigger, reduce, $, $$, onModal: (on) => (on ? lenis.stop() : lenis.start()) });
 let reobserveProcess = null;
+let scanImages = null;
+const view = { story: null };
 
 function setFg(name) {
   if (root.dataset.fg === name) return;
@@ -348,6 +351,8 @@ function applyLang() {
   renderCompare(c);
   renderJournal(c);
   renderFaq(c);
+  if (view.story) openStory(view.story, { instant: true, keepScroll: true });
+  scanImages?.();
   renderSitemap(c);
   reobserveProcess?.();
   renderBag();
@@ -408,14 +413,16 @@ function renderBag() {
 function addToBag(key, btn) {
   const items = catalog();
   const item = key === 'six' ? items[items.length - 1] : items[+key];
+  if (btn.classList.contains('is-done')) return;
   bag[item.slug] = (bag[item.slug] || 0) + 1;
   saveBag();
   const target = $('.bag-btn__count');
   const label = $('span', btn) || btn;
-  const original = label.textContent;
+  if (btn.classList.contains('is-done')) return;
+  const original = label.innerHTML;
   btn.classList.add('is-done');
-  label.textContent = T('tea.added');
-  setTimeout(() => { btn.classList.remove('is-done'); label.textContent = original; }, 1600);
+  label.innerHTML = `${TICK}${esc(T('tea.added'))}`;
+  setTimeout(() => { btn.classList.remove('is-done'); label.innerHTML = original; }, 1700);
   const done = () => { renderBag(); target.classList.remove('is-bump'); void target.offsetWidth; target.classList.add('is-bump'); };
   if (reduce) return done();
   // A small canister, with its line, travels to the bag.
@@ -494,13 +501,119 @@ lenis.on('scroll', ScrollTrigger.update);
 gsap.ticker.add((time) => lenis.raf(time * 1000));
 gsap.ticker.lagSmoothing(0);
 
+/* ------------------------------------------------------------------ */
+/* Views: the home page and full article pages, without reloads        */
+/* ------------------------------------------------------------------ */
+
+const home = $('#main');
+const articleView = $('#article');
+const progress = $('.read-progress');
+
+function swap(fn, instant) {
+  if (instant || reduce) { fn(); return Promise.resolve(); }
+  const out = view.story ? articleView : home;
+  return new Promise((done) => {
+    gsap.to(out, { opacity: 0, y: -12, duration: 0.32, ease: 'power2.in', onComplete: () => {
+      fn();
+      const into = view.story ? articleView : home;
+      gsap.fromTo(into, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.8, ease: 'expo.out', clearProps: 'transform', onComplete: done });
+      gsap.set(out, { opacity: 1, y: 0 });
+    } });
+  });
+}
+
+function openStory(slug, { instant = false, keepScroll = false } = {}) {
+  return swap(() => {
+    view.story = slug;
+    const { title, tea } = renderArticle(ctx(), slug);
+    home.hidden = true;
+    articleView.hidden = false;
+    document.title = `${title} | yī`;
+    progress.style.background = tea.colour;
+    root.classList.add('is-article');
+    lenis.resize();
+    if (!keepScroll) lenis.scrollTo(0, { immediate: true });
+    setFg('ink');
+    root.classList.remove('nav-ink');
+    scanImages?.();
+    articleScenes();
+    ScrollTrigger.refresh();
+  }, instant);
+}
+
+function closeStory(hash) {
+  return swap(() => {
+    view.story = null;
+    articleView.hidden = true;
+    articleView.innerHTML = '';
+    home.hidden = false;
+    document.title = T('title');
+    root.classList.remove('is-article');
+    progress.style.transform = 'scaleX(0)';
+    lenis.resize();
+    ScrollTrigger.refresh();
+    const target = hash ? $(hash) : null;
+    lenis.scrollTo(target || 0, { immediate: true, offset: target && target.id !== 'top' ? -56 : 0 });
+  });
+}
+
+let articleTriggers = [];
+function articleScenes() {
+  articleTriggers.forEach((t) => t.kill());
+  articleTriggers = [];
+  if (reduce) return;
+  const tw = gsap.fromTo('.art__hero img', { yPercent: -6, scale: 1.08 }, { yPercent: 6, scale: 1, ease: 'none', scrollTrigger: { trigger: '.art__hero', start: 'top bottom', end: 'bottom top', scrub: true } });
+  articleTriggers.push(tw.scrollTrigger);
+  gsap.from('.art__head > *', { y: 22, opacity: 0, duration: 1.1, stagger: 0.07, ease: 'expo.out', delay: 0.1 });
+}
+
+const urlStory = () => { const s = new URLSearchParams(location.search).get('story'); return s && storyExists(s) ? s : null; };
+
+function navigate(url, { replace = false } = {}) {
+  history[replace ? 'replaceState' : 'pushState'](null, '', url);
+}
+
 document.addEventListener('click', (e) => {
+  const story = e.target.closest('a[href^="?story="]');
+  if (story) {
+    e.preventDefault();
+    const slug = new URLSearchParams(story.getAttribute('href').slice(1)).get('story');
+    const url = new URL(location.href); url.searchParams.set('story', slug); url.hash = '';
+    navigate(url);
+    openStory(slug);
+    return;
+  }
   const a = e.target.closest('a[href^="#"]');
   if (!a) return;
-  const target = $(a.getAttribute('href'));
-  if (!target) return;
+  const hash = a.getAttribute('href');
   e.preventDefault();
+  if (view.story) {
+    const url = new URL(location.href); url.searchParams.delete('story'); url.hash = '';
+    navigate(url);
+    const steepIdx = a.dataset.steep;
+    closeStory(hash).then(() => { if (steepIdx != null) selectSteep(+steepIdx); });
+    return;
+  }
+  const target = $(hash);
+  if (!target) return;
   lenis.scrollTo(target, { duration: reduce ? 0 : 1.4, offset: target.id === 'top' ? 0 : -56 });
+});
+
+addEventListener('popstate', () => {
+  const slug = urlStory();
+  if (slug && slug !== view.story) openStory(slug);
+  else if (!slug && view.story) closeStory('#journal');
+});
+
+document.addEventListener('click', (e) => { const b = e.target.closest('.art__share'); if (b) copyLink(b); });
+
+lenis.on('scroll', ({ scroll, limit }) => {
+  if (!view.story) return;
+  const art = articleView.querySelector('.art__body');
+  if (!art) return;
+  const start = art.offsetTop - innerHeight * 0.5;
+  const end = art.offsetTop + art.offsetHeight - innerHeight * 0.5;
+  progress.style.transform = `scaleX(${clamp((scroll - start) / (end - start))})`;
 });
 $('.lang').addEventListener('click', switchLang);
 
@@ -509,7 +622,6 @@ heroScroll();
 initSix();
 reobserveProcess = initProcess(ctx());
 initBox(ctx());
-initJournal(ctx());
 initReveal();
 initSteep();
 initShelf();
@@ -522,7 +634,25 @@ ScrollTrigger.create({
   onToggle: (s) => { root.classList.toggle('nav-ink', s.isActive); setFg(s.isActive ? 'paper' : 'ink'); },
 });
 
-heroIn();
+scanImages = imageReveal(reduce);
+headerAutoHide(lenis, reduce);
+activeNav();
+smoothDetails(reduce);
+compareTable(reduce);
+dragScroll($('.six__track'), () => {
+  const track = $('.six__track');
+  const pad = parseFloat(getComputedStyle(track).paddingLeft);
+  const cards = $$('.card');
+  const dist = (c) => Math.abs(c.offsetLeft - pad - track.scrollLeft);
+  let best = 0;
+  cards.forEach((c, j) => { if (dist(c) < dist(cards[best])) best = j; });
+  goTo(best);
+});
+pressMark($('.steep'), reduce);
+
+const first = urlStory();
+if (first) openStory(first, { instant: true });
+else heroIn();
 
 addEventListener('resize', () => ScrollTrigger.refresh());
 document.fonts.ready.then(() => ScrollTrigger.refresh());
