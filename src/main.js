@@ -4,6 +4,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { teas, t, initialLang, saveLang, price, money } from './i18n.js';
+import { fillContent, renderProcess, initProcess, renderBox, initBox, renderCompare, renderJournal, initJournal, renderFaq, renderSitemap, boxProduct } from './sections.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -21,6 +22,9 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 let lang = initialLang();
 const T = (k, v) => t(lang, k, v);
 const tf = (tea) => tea[lang];
+
+const ctx = () => ({ lang, T, teas, esc, price, gsap, ScrollTrigger, reduce, $, $$, onModal: (on) => (on ? lenis.stop() : lenis.start()) });
+let reobserveProcess = null;
 
 function setFg(name) {
   if (root.dataset.fg === name) return;
@@ -159,7 +163,7 @@ function initSix() {
 
 function initReveal() {
   if (reduce) return;
-  const els = $$('.section-title, .six__sub, .steep__title, .shelf__title, .shelf__sub, .letter__title');
+  const els = $$('.section-title, .six__sub, .steep__title, .shelf__title, .shelf__sub, .letter__title, .process__sub, .box__title, .box__sub, .compare__sub, .journal__sub, .quote__text');
   els.forEach((el) => el.classList.add('reveal'));
   const io = new IntersectionObserver((entries) => entries.forEach((en) => {
     if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); }
@@ -337,6 +341,15 @@ function applyLang() {
   steepLabels();
   renderLineup();
   renderSix();
+  const c = ctx();
+  fillContent(c);
+  renderProcess(c);
+  renderBox(c);
+  renderCompare(c);
+  renderJournal(c);
+  renderFaq(c);
+  renderSitemap(c);
+  reobserveProcess?.();
   renderBag();
 }
 
@@ -363,38 +376,46 @@ let bag = {};
 try { bag = JSON.parse(localStorage.getItem(BAG_KEY)) || {}; } catch { bag = {}; }
 const saveBag = () => { try { localStorage.setItem(BAG_KEY, JSON.stringify(bag)); } catch { /* storage unavailable */ } };
 
+// One catalogue: the six teas, then the box.
+const catalog = () => [
+  ...teas.map((tea) => ({ slug: tea.slug, name: tf(tea).name, usd: tea.usd, cny: tea.cny, tea })),
+  { ...boxProduct(lang), tea: null },
+];
+
 function renderBag() {
   const list = $('.bag__items');
-  const entries = teas.map((tea, i) => ({ tea, i, q: bag[tea.slug] || 0 })).filter((e) => e.q > 0);
+  const entries = catalog().map((item, i) => ({ item, i, q: bag[item.slug] || 0 })).filter((e) => e.q > 0);
   const count = entries.reduce((s, e) => s + e.q, 0);
   $('.bag-btn__count').textContent = count;
-  list.innerHTML = entries.map(({ tea, i, q }) => `
-    <li class="bag__item" data-tea="${tea.no}">
-      <span class="bag__sw"></span>
+  list.innerHTML = entries.map(({ item, i, q }) => `
+    <li class="bag__item" ${item.tea ? `data-tea="${item.tea.no}"` : ''}>
+      <span class="bag__sw ${item.tea ? '' : 'bag__sw--six'}">${item.tea ? '' : teas.map((x) => `<i style="background:${x.colour}"></i>`).join('')}</span>
       <div>
-        <p class="bag__item-name">${esc(tf(tea).name)}</p>
+        <p class="bag__item-name">${esc(item.name)}</p>
         <div class="bag__qty">
           <button type="button" data-dec="${i}" aria-label="${esc(T('bag.remove'))}"><img src="icons/minus.svg" alt="" /></button>
           <span>${q}</span>
           <button type="button" data-inc="${i}" aria-label="+"><img src="icons/plus.svg" alt="" /></button>
         </div>
       </div>
-      <span class="bag__line-price">${money(lang, tea.usd * q, tea.cny * q)}</span>
+      <span class="bag__line-price">${money(lang, item.usd * q, item.cny * q)}</span>
     </li>`).join('');
-  $('.bag__sum').textContent = money(lang, entries.reduce((s, e) => s + e.tea.usd * e.q, 0), entries.reduce((s, e) => s + e.tea.cny * e.q, 0));
+  $('.bag__sum').textContent = money(lang, entries.reduce((s, e) => s + e.item.usd * e.q, 0), entries.reduce((s, e) => s + e.item.cny * e.q, 0));
   $('.bag__empty').hidden = count > 0;
   $('.bag__foot').hidden = count === 0;
 }
 
-function addToBag(i, btn) {
-  const tea = teas[i];
-  bag[tea.slug] = (bag[tea.slug] || 0) + 1;
+function addToBag(key, btn) {
+  const items = catalog();
+  const item = key === 'six' ? items[items.length - 1] : items[+key];
+  bag[item.slug] = (bag[item.slug] || 0) + 1;
   saveBag();
   const target = $('.bag-btn__count');
-  const label = $('span', btn);
+  const label = $('span', btn) || btn;
+  const original = label.textContent;
   btn.classList.add('is-done');
   label.textContent = T('tea.added');
-  setTimeout(() => { btn.classList.remove('is-done'); label.textContent = T('tea.add'); }, 1600);
+  setTimeout(() => { btn.classList.remove('is-done'); label.textContent = original; }, 1600);
   const done = () => { renderBag(); target.classList.remove('is-bump'); void target.offsetWidth; target.classList.add('is-bump'); };
   if (reduce) return done();
   // A small canister, with its line, travels to the bag.
@@ -402,7 +423,10 @@ function addToBag(i, btn) {
   const dst = target.getBoundingClientRect();
   const fly = document.createElement('div');
   fly.className = 'flyer';
-  fly.style.cssText = `left:${src.left}px;top:${src.top - 40}px;width:28px;height:44px;background:${tea.colour};box-shadow:inset 0 -${Math.round(44 * tea.line)}px 0 -${Math.round(44 * tea.line) - 1.5}px ${tea.onColour}`;
+  const tea = item.tea;
+  fly.style.cssText = tea
+    ? `left:${src.left}px;top:${src.top - 40}px;width:28px;height:44px;background:${tea.colour};box-shadow:inset 0 -${Math.round(44 * tea.line)}px 0 -${Math.round(44 * tea.line) - 1.5}px ${tea.onColour}`
+    : `left:${src.left}px;top:${src.top - 40}px;width:56px;height:30px;background:linear-gradient(90deg,${teas.map((x, j) => `${x.colour} ${j * 100 / 6}% ${(j + 1) * 100 / 6}%`).join(',')})`;
   document.body.appendChild(fly);
   gsap.timeline({ onComplete: () => { fly.remove(); done(); } })
     .to(fly, { x: dst.left - src.left, duration: 0.8, ease: 'power3.inOut' }, 0)
@@ -430,9 +454,9 @@ function initBag(lenis) {
     if (e.target.closest('[data-close]')) return close();
     const inc = e.target.closest('[data-inc]');
     const dec = e.target.closest('[data-dec]');
-    if (inc) { bag[teas[inc.dataset.inc].slug]++; saveBag(); renderBag(); }
+    if (inc) { const sl = catalog()[+inc.dataset.inc].slug; bag[sl] = (bag[sl] || 0) + 1; saveBag(); renderBag(); }
     if (dec) {
-      const s = teas[dec.dataset.dec].slug;
+      const s = catalog()[+dec.dataset.dec].slug;
       bag[s] = Math.max(0, (bag[s] || 0) - 1);
       if (!bag[s]) delete bag[s];
       saveBag(); renderBag();
@@ -445,7 +469,7 @@ function initBag(lenis) {
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-add]');
-    if (b) addToBag(+b.dataset.add, b);
+    if (b) addToBag(b.dataset.add, b);
   });
 }
 
@@ -470,17 +494,22 @@ lenis.on('scroll', ScrollTrigger.update);
 gsap.ticker.add((time) => lenis.raf(time * 1000));
 gsap.ticker.lagSmoothing(0);
 
-$$('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => {
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a) return;
   const target = $(a.getAttribute('href'));
   if (!target) return;
   e.preventDefault();
-  lenis.scrollTo(target, { duration: reduce ? 0 : 1.4 });
-}));
+  lenis.scrollTo(target, { duration: reduce ? 0 : 1.4, offset: target.id === 'top' ? 0 : -56 });
+});
 $('.lang').addEventListener('click', switchLang);
 
 applyLang();
 heroScroll();
 initSix();
+reobserveProcess = initProcess(ctx());
+initBox(ctx());
+initJournal(ctx());
 initReveal();
 initSteep();
 initShelf();
@@ -488,6 +517,10 @@ initBag(lenis);
 initLetter();
 selectSteep(steep.sel);
 ScrollTrigger.create({ trigger: '.footer', start: 'top 56px', end: 'bottom top', onToggle: (s) => setFg(s.isActive ? 'paper' : 'ink') });
+ScrollTrigger.create({
+  trigger: '.box', start: 'top 56px', end: 'bottom 56px',
+  onToggle: (s) => { root.classList.toggle('nav-ink', s.isActive); setFg(s.isActive ? 'paper' : 'ink'); },
+});
 
 heroIn();
 

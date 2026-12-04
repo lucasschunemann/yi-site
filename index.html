@@ -21,7 +21,9 @@
     <nav class="header__nav" aria-label="Main">
       <a href="#teas" data-i18n="nav.scale">Teas</a>
       <a href="#steep" data-i18n="nav.steep">Steep</a>
+      <a href="#process" data-i18n="nav.process">Process</a>
       <a href="#shelf" data-i18n="nav.shelf">Shelf</a>
+      <a href="#journal" data-i18n="nav.journal">Journal</a>
     </nav>
     <div class="header__tools">
       <button class="lang" type="button" aria-label="Switch language">
@@ -68,6 +70,24 @@
       </div>
     </section>
 
+    <!-- From leaf to six: sticky picture, steps scroll past it -->
+    <section class="process" id="process" aria-labelledby="process-title">
+      <div class="process__head">
+        <h2 id="process-title" class="section-title" data-c="process.title"></h2>
+        <p class="process__sub" data-c="process.sub"></p>
+      </div>
+      <div class="process__grid">
+        <div class="process__stick">
+          <figure class="process__frame">
+            <div class="process__imgs"></div>
+            <span class="process__han" aria-hidden="true"></span>
+          </figure>
+          <ol class="process__dots" aria-hidden="true"></ol>
+        </div>
+        <ol class="process__steps"></ol>
+      </div>
+    </section>
+
     <!-- Act 2. The screen is the cup: hold to steep -->
     <section class="steep" id="steep" aria-labelledby="steep-title" data-tea="05">
       <div class="steep__base">
@@ -89,6 +109,35 @@
       <p class="steep__verdict" aria-live="polite"></p>
     </section>
 
+    <!-- The Six: a gift box, presented like a product -->
+    <section class="box" id="box" aria-labelledby="box-title">
+      <div class="box__copy">
+        <p class="box__name" data-c="box.name"></p>
+        <h2 id="box-title" class="box__title" data-c="box.title"></h2>
+        <p class="box__sub" data-c="box.sub"></p>
+      </div>
+      <div class="box__stage" aria-hidden="true">
+        <div class="box__case">
+          <div class="box__tins"></div>
+          <div class="box__lid"><span class="box__lid-mark"></span></div>
+        </div>
+      </div>
+      <div class="box__buy">
+        <p class="box__price"></p>
+        <button class="btn-solid btn-solid--paper" type="button" data-add="six"><span data-c="box.add"></span></button>
+        <p class="box__note" data-c="box.note"></p>
+      </div>
+    </section>
+
+    <!-- Compare -->
+    <section class="compare" id="compare" aria-labelledby="compare-title">
+      <div class="compare__head">
+        <h2 id="compare-title" class="section-title" data-c="compare.title"></h2>
+        <p class="compare__sub" data-c="compare.sub"></p>
+      </div>
+      <div class="compare__scroll"><table class="compare__table"></table></div>
+    </section>
+
     <!-- Act 3. The shelf is the colour scale -->
     <section class="shelf" id="shelf" aria-labelledby="shelf-title">
       <div class="shelf__head">
@@ -97,11 +146,29 @@
       </div>
       <ul class="shelf__row"></ul>
     </section>
+    <!-- Journal: editorial -->
+    <section class="journal" id="journal" aria-labelledby="journal-title">
+      <div class="journal__head">
+        <h2 id="journal-title" class="section-title" data-c="journal.title"></h2>
+        <p class="journal__sub" data-c="journal.sub"></p>
+      </div>
+      <div class="journal__grid"></div>
+      <blockquote class="quote">
+        <p class="quote__text" data-c="journal.quote.text"></p>
+        <footer class="quote__source" data-c="journal.quote.source"></footer>
+      </blockquote>
+    </section>
+
+    <!-- Questions -->
+    <section class="faq" id="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title" class="section-title" data-c="faq.title"></h2>
+      <div class="faq__list"></div>
+    </section>
   </main>
 
   <footer class="footer" data-tea="06">
     <div class="footer__grid">
-      <form class="letter" novalidate>
+      <form class="letter" id="letter" novalidate>
         <h2 class="letter__title" data-i18n="footer.title">Letters from the leaf</h2>
         <p class="letter__sub" data-i18n="footer.sub">One email per harvest. No more.</p>
         <label class="visually-hidden" for="email" data-i18n="footer.placeholder">Email address</label>
@@ -113,6 +180,7 @@
       </form>
       <img class="footer__mark" src="logo/yi-wordmark-paper.svg" alt="yī" width="120" />
     </div>
+    <nav class="sitemap" aria-label="Site map"></nav>
     <p class="footer__note" data-i18n="footer.note">yī is a fictional brand created for a portfolio study. Photography from Unsplash.</p>
   </footer>
 
@@ -131,6 +199,11 @@
       </div>
     </div>
   </aside>
+
+  <dialog class="reader" aria-labelledby="reader-title">
+    <article class="reader__body"></article>
+    <button class="reader__close" type="button" data-c="journal.close"></button>
+  </dialog>
 
   <script type="module" src="/src/main.js"></script>
 </body>
