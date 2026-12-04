@@ -15,11 +15,11 @@
   <div class="wipe" aria-hidden="true"></div>
 
   <header class="header">
-    <a class="header__logo" href="#scale" aria-label="yī, home">
+    <a class="header__logo" href="#top" aria-label="yī, home">
       <svg viewBox="11 258 845 1000" aria-hidden="true"><path fill="currentColor" d="M140 1258Q116 1258 93.5 1254.0Q71 1250 54 1241V1118Q68 1122 87.0 1125.0Q106 1128 122 1128Q166 1128 185.0 1107.5Q204 1087 216 1061L253 976L251 1101L11 492H172L331 925H271L430 492H591L357 1089Q335 1145 303.0 1183.0Q271 1221 230.5 1239.5Q190 1258 140 1258ZM611.0 1038V492H761.0V1038ZM516.0 378V258H856.0V378Z"/></svg>
     </a>
     <nav class="header__nav" aria-label="Main">
-      <a href="#scale" data-i18n="nav.scale">Scale</a>
+      <a href="#teas" data-i18n="nav.scale">Teas</a>
       <a href="#steep" data-i18n="nav.steep">Steep</a>
       <a href="#shelf" data-i18n="nav.shelf">Shelf</a>
     </nav>
@@ -34,27 +34,37 @@
   </header>
 
   <main id="main">
-    <!-- Act 1. The screen is the canister: scrolling oxidises it -->
-    <section class="scale" id="scale" aria-labelledby="scale-title">
-      <div class="stage">
-        <div class="field"></div>
-        <div class="slit" aria-hidden="true"><div class="slit__imgs"></div></div>
-        <div class="edge edge--top" aria-hidden="true"></div>
-        <div class="edge edge--bottom" aria-hidden="true"></div>
-
-        <div class="intro">
-          <h1 id="scale-title" class="intro__title" data-i18n="scale.title">One leaf, six teas.</h1>
-          <p class="intro__sub" data-i18n="scale.sub">Six Chinese teas, ordered by how long the leaf has met the air. Scroll, and the screen oxidises with them.</p>
+    <!-- Hero: the lineup stands on the line -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero__copy">
+        <p class="hero__kicker" data-i18n="hero.kicker">yī tea</p>
+        <h1 id="hero-title" class="hero__title" data-i18n="hero.headline">Six teas. One line.</h1>
+        <p class="hero__lede" data-i18n="hero.lede">Chinese tea, ordered by oxidation. From the palest spring green to the deepest pine smoke.</p>
+        <div class="hero__ctas">
+          <a class="btn-solid" href="#shelf" data-i18n="hero.shop">Shop the shelf</a>
+          <a class="btn-text" href="#steep" data-i18n="hero.steep">Steep one</a>
         </div>
-        <p class="cue" aria-hidden="true"><span class="cue__bar"></span><span data-i18n="hero.cue">Scroll to oxidise</span></p>
+      </div>
+      <div class="lineup">
+        <ul class="lineup__row"></ul>
+        <div class="lineup__floor" aria-hidden="true"></div>
+        <ul class="lineup__caps" aria-hidden="true"></ul>
+      </div>
+    </section>
 
-        <div class="num" aria-hidden="true"><span class="num__v">2</span><span class="num__pct">%</span></div>
-
-        <div class="tea" aria-live="polite">
-          <div class="tea__inner"></div>
+    <!-- The six: one card per tea, landscape above the line, colour below -->
+    <section class="six" id="teas" aria-labelledby="six-title">
+      <div class="six__head">
+        <h2 id="six-title" class="section-title" data-i18n="six.title">Get to know the six.</h2>
+        <p class="six__sub" data-i18n="six.sub">Each canister carries one line, set at the height of its oxidation.</p>
+      </div>
+      <div class="six__track" tabindex="0" aria-roledescription="carousel"></div>
+      <div class="six__nav">
+        <div class="six__pips"></div>
+        <div class="six__arrows">
+          <button class="six__btn" type="button" data-dir="-1"><img src="icons/arrow-left.svg" alt="" /><span class="visually-hidden" data-i18n="six.prev">Previous tea</span></button>
+          <button class="six__btn" type="button" data-dir="1"><img src="icons/arrow-right.svg" alt="" /><span class="visually-hidden" data-i18n="six.next">Next tea</span></button>
         </div>
-
-        <p class="end" data-i18n="scale.end">Fully oxidised. Now steep one.</p>
       </div>
     </section>
 

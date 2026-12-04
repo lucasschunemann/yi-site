@@ -30,153 +30,141 @@ function setFg(name) {
 }
 
 /* ================================================================== */
-/* Act 1. The screen is the canister                                   */
+/* Hero. The six canisters stand on the line                           */
 /* ================================================================== */
 
-// Stops: intro, the six teas, fully oxidised (held twice so the end can rest).
-const STOPS = [0.02, ...teas.map((x) => x.line), 1, 1];
-const HOLD = 0.55;     // share of each segment where the line rests
-const SLIT = 0.30;     // fully open slit, as a share of the viewport height
+const MARK = '<svg viewBox="11 258 845 1000" aria-hidden="true"><path fill="currentColor" d="M140 1258Q116 1258 93.5 1254.0Q71 1250 54 1241V1118Q68 1122 87.0 1125.0Q106 1128 122 1128Q166 1128 185.0 1107.5Q204 1087 216 1061L253 976L251 1101L11 492H172L331 925H271L430 492H591L357 1089Q335 1145 303.0 1183.0Q271 1221 230.5 1239.5Q190 1258 140 1258ZM611.0 1038V492H761.0V1038ZM516.0 378V258H856.0V378Z"/></svg>';
 
-const stage = $('.stage');
-const field = $('.field');
-const slit = $('.slit');
-const edgeTop = $('.edge--top');
-const edgeBot = $('.edge--bottom');
-const num = $('.num');
-const numV = $('.num__v');
-const teaBox = $('.tea');
-const teaInner = $('.tea__inner');
-const intro = $('.intro');
-const cue = $('.cue');
-const end = $('.end');
-let shown = -1;        // tea currently written in the box, -1 for none
-let colourIdx = -1;
-
-function renderSlit() {
-  $('.slit__imgs').innerHTML = teas.map((tea) => `<img src="img/${tea.img}.webp" alt="" />`).join('');
+function renderLineup() {
+  $('.lineup__row').innerHTML = teas.map((tea, i) => `
+    <li class="unit" data-tea="${tea.no}">
+      <button class="can-3d" type="button" data-goto="${i}" aria-label="${esc(T('six.go', { n: tf(tea).name }))}">
+        <span class="can-3d__fill"></span><span class="can-3d__line"></span>
+        <span class="can-3d__mark">${MARK}</span><span class="can-3d__no">${tea.no}</span>
+      </button>
+    </li>`).join('');
+  $('.lineup__caps').innerHTML = teas.map((tea) => `
+    <li class="unit__cap" data-tea="${tea.no}"><span class="unit__name">${esc(tf(tea).name)}</span><span class="unit__price">${price(lang, tea)}</span></li>`).join('');
 }
 
-function teaMarkup(i) {
-  const tea = teas[i];
-  const x = tf(tea);
-  return `
-    <h2 class="tea__name">${esc(x.name)}</h2>
-    <dl class="tea__meta">
-      <div><dt>${esc(T('meta.origin'))}</dt><dd>${esc(x.origin)}</dd></div>
-      <div><dt>${esc(T('meta.notes'))}</dt><dd>${esc(x.notes)}</dd></div>
-      <div><dt>${esc(T('meta.brew'))}</dt><dd>${esc(T('brew', { c: tea.temp, t: tea.first, n: x.steeps }))}</dd></div>
-      <div><dt>${esc(T('meta.weight'))}</dt><dd>${tea.weight}</dd></div>
-      <div class="tea__buy"><span class="tea__price">${price(lang, tea)}</span>
-        <button class="btn-line" type="button" data-add="${i}"><span>${esc(T('tea.add'))}</span></button></div>
-    </dl>`;
+// One orchestrated entrance: copy settles, each canister fills with its tea, its line is drawn.
+function heroIn() {
+  if (reduce) return;
+  gsap.timeline({ defaults: { ease: 'expo.out' } })
+    .from('.hero__copy > *', { y: 28, opacity: 0, duration: 1.4, stagger: 0.09 }, 0.1)
+    .from('.lineup__floor', { scaleX: 0, duration: 1.6, ease: 'expo.inOut' }, 0.2)
+    .from('.unit', { y: 40, opacity: 0, duration: 1.4, stagger: 0.07 }, 0.55)
+    .from('.can-3d__fill', { scaleY: 0, duration: 1.5, stagger: 0.09, ease: 'power3.inOut' }, 0.9)
+    .from('.can-3d__line', { scaleX: 0, duration: 0.9, stagger: 0.09, ease: 'power3.out' }, 1.8)
+    .from('.unit__cap', { opacity: 0, y: 8, duration: 1, stagger: 0.05 }, 2.0);
 }
 
-function showTea(i, rest) {
-  if (i === shown) return;
-  const prev = shown;
-  shown = i;
-  const reveal = () => {
-    if (i < 0) { teaInner.innerHTML = ''; return; }
-    teaBox.dataset.tea = teas[i].no;
-    teaBox.classList.toggle('is-rest', rest);
-    teaInner.innerHTML = teaMarkup(i);
-    gsap.fromTo(teaInner,
-      { clipPath: rest ? 'inset(100% 0 0 0)' : 'inset(0 0 100% 0)' },
-      { clipPath: 'inset(-30% -10% -30% -10%)', duration: reduce ? 0 : 0.8, ease: 'power3.out' });
-  };
-  if (prev < 0 || reduce) return reveal();
-  const wasRest = teaBox.classList.contains('is-rest');
-  gsap.to(teaInner, {
-    clipPath: wasRest ? 'inset(100% 0 0 0)' : 'inset(0 0 100% 0)',
-    duration: 0.35, ease: 'power2.in', onComplete: reveal,
+// On scroll the hero recedes a little, the way a product settles back into its page.
+function heroScroll() {
+  if (reduce) return;
+  gsap.to('.hero__copy', { y: -60, opacity: 0, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: '60% top', scrub: true } });
+  gsap.to('.lineup', { scale: 0.94, y: -30, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
+}
+
+/* ================================================================== */
+/* The six. A native carousel, one card per tea                        */
+/* ================================================================== */
+
+let current = 0;
+
+function renderSix() {
+  $('.six__track').innerHTML = teas.map((tea, i) => {
+    const x = tf(tea);
+    const other = tea[lang === 'zh' ? 'en' : 'zh'];
+    return `
+    <article class="card" data-tea="${tea.no}" aria-roledescription="slide" aria-label="${tea.no} / 06">
+      <div class="card__text">
+        <div>
+          <p class="card__no">${tea.no}</p>
+          <h3 class="card__name">${esc(x.name)}</h3>
+          <p class="card__kind">${esc(other.name)}, ${esc(x.kind)}</p>
+        </div>
+        <dl class="card__meta">
+          <dt>${esc(T('meta.origin'))}</dt><dd>${esc(x.origin)}</dd>
+          <dt>${esc(T('meta.notes'))}</dt><dd>${esc(x.notes)}</dd>
+          <dt>${esc(T('meta.brew'))}</dt><dd>${esc(T('brew', { c: tea.temp, t: tea.first, n: x.steeps }))}</dd>
+          <dt>${esc(T('meta.weight'))}</dt><dd>${tea.weight}</dd>
+        </dl>
+        <div class="card__buy">
+          <span class="card__price">${price(lang, tea)} / ${esc(T('shop.size'))}</span>
+          <button class="btn-line" type="button" data-add="${i}"><span>${esc(T('tea.add'))}</span></button>
+        </div>
+      </div>
+      <div class="card__visual">
+        <div class="card__photo"><img src="img/${tea.img}.webp" alt="" loading="lazy" /></div>
+        <span class="card__pct">${Math.round(tea.line * 100)}%</span>
+      </div>
+    </article>`;
+  }).join('');
+  $('.six__pips').innerHTML = teas.map((tea, i) => `<button class="six__pip" type="button" data-tea="${tea.no}" data-pip="${i}" aria-label="${esc(T('six.go', { n: tf(tea).name }))}"></button>`).join('');
+  markCurrent(current);
+}
+
+function markCurrent(i) {
+  current = i;
+  $$('.card').forEach((c, j) => c.classList.toggle('is-current', j === i));
+  $$('.six__pip').forEach((p, j) => p.setAttribute('aria-current', String(j === i)));
+  const [prev, next] = $$('.six__btn');
+  prev.disabled = i === 0;
+  next.disabled = i === teas.length - 1;
+}
+
+function goTo(i, animate = true) {
+  const track = $('.six__track');
+  const card = $$('.card')[clamp(i, 0, teas.length - 1)];
+  const pad = parseFloat(getComputedStyle(track).paddingLeft);
+  track.scrollTo({ left: card.offsetLeft - pad, behavior: animate && !reduce ? 'smooth' : 'auto' });
+}
+
+function initSix() {
+  const track = $('.six__track');
+  let raf = 0;
+  track.addEventListener('scroll', () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      const pad = parseFloat(getComputedStyle(track).paddingLeft);
+      const cards = $$('.card');
+      const dist = (c) => Math.abs(c.offsetLeft - pad - track.scrollLeft);
+      let best = 0;
+      cards.forEach((c, j) => { if (dist(c) < dist(cards[best])) best = j; });
+      if (best !== current) markCurrent(best);
+    });
+  });
+  $('.six__arrows').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dir]');
+    if (b) goTo(current + +b.dataset.dir);
+  });
+  $('.six__pips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pip]');
+    if (b) goTo(+b.dataset.pip);
+  });
+  track.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); goTo(current + 1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(current - 1); }
+  });
+  // A canister in the hero opens its card.
+  $('.lineup__row').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-goto]');
+    if (!b) return;
+    const i = +b.dataset.goto;
+    goTo(i, false);
+    lenis.scrollTo('#teas', { duration: reduce ? 0 : 1.2 });
   });
 }
 
-function setColour(idx) {
-  if (idx === colourIdx) return;
-  colourIdx = idx;
-  const tea = idx >= 1 && idx <= teas.length ? teas[idx - 1] : idx > teas.length ? teas[teas.length - 1] : null;
-  field.style.background = tea ? tea.colour : 'var(--paper)';
-  field.dataset.on = tea && tea.onColour !== '#111111' ? 'paper' : 'ink';
-  $$('.slit__imgs img').forEach((im, j) => im.classList.toggle('is-on', tea && j === teas.indexOf(tea)));
-}
-
-function scaleFrame(p) {
-  const H = stage.clientHeight;
-  const n = STOPS.length - 1;
-  const u = clamp(p) * n;
-  const i = Math.min(Math.floor(u), n - 1);
-  const k = u - i;
-  const move = smooth(HOLD, 1, k);
-  const ox = lerp(STOPS[i], STOPS[i + 1], move);
-  const at = move < 0.5 ? i : i + 1;          // stop the screen belongs to
-  const isTea = (s) => s >= 1 && s <= teas.length;
-
-  // The slit opens while the line rests on a tea, and closes before it moves.
-  const open = isTea(i) && k < HOLD ? smooth(0.04, 0.16, k) * (1 - smooth(0.42, 0.54, k)) : 0;
-  const h = open * SLIT * H;
-  const lineY = (1 - ox) * H;
-  const up = 1 - ox;                          // share of the opening that goes upward
-  const topY = lineY - h * up;
-  const botY = lineY + h * (1 - up);
-
-  gsap.set(edgeTop, { y: topY });
-  gsap.set(edgeBot, { y: botY });
-  slit.style.transform = `translateY(${topY}px)`;
-  slit.style.height = `${h}px`;
-  field.style.top = `${botY}px`;
-  setColour(at);
-
-  // Light teas rest on the line; dark teas hang from it.
-  const ref = isTea(at) ? teas[at - 1] : null;
-  const rest = ref ? ref.line <= 0.5 : ox <= 0.5;
-  const onField = !rest;
-  const onColour = field.dataset.on === 'paper' ? 'var(--paper)' : 'var(--ink)';
-
-  // The numeral counts the oxidation and thickens with it.
-  numV.textContent = Math.round(ox * 100);
-  num.style.fontWeight = Math.round(200 + 600 * clamp(ox / 0.76));
-  const nh = num.offsetHeight;
-  if (innerWidth < 900) {
-    // Narrow screens: the numeral waits under the header instead of riding the line.
-    const y = 76;
-    num.style.transform = `translateY(${y}px)`;
-    num.style.color = botY < y + nh * 0.5 ? onColour : 'var(--ink)';
-  } else {
-    num.style.transform = `translateY(${rest ? topY - nh - 4 : botY + 14}px)`;
-    num.style.color = onField ? onColour : 'var(--ink)';
-  }
-  num.style.opacity = at >= teas.length + 1 ? 1 - smooth(0, 0.3, k) : 1;
-
-  // The tea itself is written only while the line rests on it.
-  const holding = isTea(i) && k < 0.5;
-  showTea(holding ? i - 1 : -1, rest);
-  const th = teaBox.offsetHeight;
-  teaBox.style.transform = `translateY(${rest ? topY - th - 20 : botY + 24}px)`;
-  teaBox.style.color = onField ? onColour : 'var(--ink)';
-  teaBox.style.setProperty('--btn-inv', onField ? field.style.background : 'var(--paper)');
-
-  // Intro, cue and the closing line.
-  const introOut = smooth(0.25, 0.6, u);
-  intro.style.opacity = 1 - introOut;
-  intro.style.transform = `translateY(${-introOut * 40}px)`;
-  cue.style.opacity = 1 - smooth(0.05, 0.3, u);
-  end.style.opacity = smooth(n - 1.6, n - 1.2, u);
-
-  // The header sits on whatever is behind it.
-  setFg(botY < 72 && field.dataset.on === 'paper' ? 'paper' : 'ink');
-}
-
-function scaleScene() {
-  ScrollTrigger.create({
-    trigger: '.scale',
-    start: 'top top',
-    end: 'bottom bottom',
-    onUpdate: (self) => scaleFrame(self.progress),
-    onRefresh: (self) => scaleFrame(self.progress),
-    onLeave: () => setFg('ink'),
-  });
+function initReveal() {
+  if (reduce) return;
+  const els = $$('.section-title, .six__sub, .steep__title, .shelf__title, .shelf__sub, .letter__title');
+  els.forEach((el) => el.classList.add('reveal'));
+  const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); }
+  }), { rootMargin: '0px 0px -12% 0px' });
+  els.forEach((el) => io.observe(el));
 }
 
 /* ================================================================== */
@@ -347,7 +335,8 @@ function applyLang() {
   renderPicker();
   renderShelf();
   steepLabels();
-  if (shown >= 0) { const s = shown; shown = -1; teaInner.innerHTML = teaMarkup(s); shown = s; }
+  renderLineup();
+  renderSix();
   renderBag();
 }
 
@@ -475,8 +464,6 @@ function initLetter() {
 /* Boot                                                                */
 /* ================================================================== */
 
-renderSlit();
-applyLang();
 
 const lenis = new Lenis({ lerp: 0.09, smoothWheel: !reduce });
 lenis.on('scroll', ScrollTrigger.update);
@@ -491,24 +478,18 @@ $$('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => {
 }));
 $('.lang').addEventListener('click', switchLang);
 
-scaleScene();
+applyLang();
+heroScroll();
+initSix();
+initReveal();
 initSteep();
 initShelf();
 initBag(lenis);
 initLetter();
 selectSteep(steep.sel);
-ScrollTrigger.create({ trigger: '.steep', start: 'top 72px', end: 'bottom 72px', onToggle: (s) => s.isActive && setFg('ink') });
-ScrollTrigger.create({ trigger: '.footer', start: 'top 72px', end: 'bottom top', onToggle: (s) => setFg(s.isActive ? 'paper' : 'ink') });
+ScrollTrigger.create({ trigger: '.footer', start: 'top 56px', end: 'bottom top', onToggle: (s) => setFg(s.isActive ? 'paper' : 'ink') });
 
-// One orchestrated entrance: the line is drawn along the bottom of the canister.
-if (!reduce) {
-  gsap.timeline({ defaults: { ease: 'power3.out' } })
-    .from(edgeTop, { scaleX: 0, duration: 1.4, ease: 'power2.inOut' }, 0)
-    .from(edgeBot, { scaleX: 0, duration: 1.4, ease: 'power2.inOut' }, 0)
-    .from(num, { opacity: 0, duration: 1 }, 0.9)
-    .from('.intro > *', { y: 24, opacity: 0, duration: 1, stagger: 0.08 }, 1)
-    .from('.header, .cue', { opacity: 0, duration: 0.8 }, 1.2);
-}
+heroIn();
 
 addEventListener('resize', () => ScrollTrigger.refresh());
 document.fonts.ready.then(() => ScrollTrigger.refresh());
