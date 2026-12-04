@@ -9,156 +9,353 @@ gsap.registerPlugin(ScrollTrigger);
 
 const root = document.documentElement;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+const hover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+if (hover) root.classList.add('has-hover');
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, k) => a + (b - a) * k;
+const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 let lang = initialLang();
 const T = (k, v) => t(lang, k, v);
 const tf = (tea) => tea[lang];
 
-/* ------------------------------------------------------------------ */
-/* Render the parts built from tea data                                */
-/* ------------------------------------------------------------------ */
-
-function renderPanels() {
-  const track = $('.scale__track');
-  track.innerHTML = teas.map((tea, i) => {
-    const below = tea.line > 0.5;
-    const info = `
-      <dl class="panel__info">
-        <div><dt data-i18n="meta.origin"></dt><dd data-tf="${i}:origin"></dd></div>
-        <div><dt data-i18n="meta.notes"></dt><dd data-tf="${i}:notes"></dd></div>
-        <div><dt data-i18n="meta.water"></dt><dd>${tea.temp} °C</dd></div>
-        <div><dt data-i18n="meta.first"></dt><dd>${tea.first} <span data-i18n="seconds"></span></dd></div>
-        <div><dt data-i18n="meta.steeps"></dt><dd data-tf="${i}:steeps"></dd></div>
-      </dl>
-      <div class="panel__buy">
-        <span class="panel__price" data-price="${i}"></span>
-        <button class="btn-line" type="button" data-add="${i}" data-cursor="add"><span data-i18n="tea.add"></span></button>
-      </div>`;
-    const name = `<h3 class="panel__name" data-tf="${i}:name"></h3>`;
-    return `
-    <article class="panel ${below ? 'panel--below' : ''}" data-tea="${tea.no}" style="--lf:${tea.line}" aria-labelledby="pn-${i}">
-      <span class="panel__han" aria-hidden="true" data-tf="${i}:alt"></span>
-      <figure class="panel__photo" data-cursor="view">
-        <img class="tint" src="img/${tea.img}.webp" alt="" loading="lazy" />
-        <img class="true" src="img/${tea.img}.webp" alt="" loading="lazy" />
-      </figure>
-      <div class="panel__above">${below ? '' : name}</div>
-      <div class="panel__below">${below ? name : ''}${info}</div>
-    </article>`;
-  }).join('');
-  $$('.panel__name', track).forEach((h, i) => (h.id = `pn-${i}`));
-  $('.scale__pips').innerHTML = teas.map(() => '<i></i>').join('');
+function setFg(name) {
+  if (root.dataset.fg === name) return;
+  root.dataset.fg = name;
+  root.style.setProperty('--fg', name === 'paper' ? 'var(--paper)' : 'var(--ink)');
+  root.style.setProperty('--fg-inv', name === 'paper' ? 'var(--ink)' : 'var(--paper)');
 }
 
+/* ================================================================== */
+/* Act 1. The screen is the canister                                   */
+/* ================================================================== */
+
+// Stops: intro, the six teas, fully oxidised (held twice so the end can rest).
+const STOPS = [0.02, ...teas.map((x) => x.line), 1, 1];
+const HOLD = 0.55;     // share of each segment where the line rests
+const SLIT = 0.30;     // fully open slit, as a share of the viewport height
+
+const stage = $('.stage');
+const field = $('.field');
+const slit = $('.slit');
+const edgeTop = $('.edge--top');
+const edgeBot = $('.edge--bottom');
+const num = $('.num');
+const numV = $('.num__v');
+const teaBox = $('.tea');
+const teaInner = $('.tea__inner');
+const intro = $('.intro');
+const cue = $('.cue');
+const end = $('.end');
+let shown = -1;        // tea currently written in the box, -1 for none
+let colourIdx = -1;
+
+function renderSlit() {
+  $('.slit__imgs').innerHTML = teas.map((tea) => `<img src="img/${tea.img}.webp" alt="" />`).join('');
+}
+
+function teaMarkup(i) {
+  const tea = teas[i];
+  const x = tf(tea);
+  return `
+    <h2 class="tea__name">${esc(x.name)}</h2>
+    <dl class="tea__meta">
+      <div><dt>${esc(T('meta.origin'))}</dt><dd>${esc(x.origin)}</dd></div>
+      <div><dt>${esc(T('meta.notes'))}</dt><dd>${esc(x.notes)}</dd></div>
+      <div><dt>${esc(T('meta.brew'))}</dt><dd>${esc(T('brew', { c: tea.temp, t: tea.first, n: x.steeps }))}</dd></div>
+      <div><dt>${esc(T('meta.weight'))}</dt><dd>${tea.weight}</dd></div>
+      <div class="tea__buy"><span class="tea__price">${price(lang, tea)}</span>
+        <button class="btn-line" type="button" data-add="${i}"><span>${esc(T('tea.add'))}</span></button></div>
+    </dl>`;
+}
+
+function showTea(i, rest) {
+  if (i === shown) return;
+  const prev = shown;
+  shown = i;
+  const reveal = () => {
+    if (i < 0) { teaInner.innerHTML = ''; return; }
+    teaBox.dataset.tea = teas[i].no;
+    teaBox.classList.toggle('is-rest', rest);
+    teaInner.innerHTML = teaMarkup(i);
+    gsap.fromTo(teaInner,
+      { clipPath: rest ? 'inset(100% 0 0 0)' : 'inset(0 0 100% 0)' },
+      { clipPath: 'inset(-30% -10% -30% -10%)', duration: reduce ? 0 : 0.8, ease: 'power3.out' });
+  };
+  if (prev < 0 || reduce) return reveal();
+  const wasRest = teaBox.classList.contains('is-rest');
+  gsap.to(teaInner, {
+    clipPath: wasRest ? 'inset(100% 0 0 0)' : 'inset(0 0 100% 0)',
+    duration: 0.35, ease: 'power2.in', onComplete: reveal,
+  });
+}
+
+function setColour(idx) {
+  if (idx === colourIdx) return;
+  colourIdx = idx;
+  const tea = idx >= 1 && idx <= teas.length ? teas[idx - 1] : idx > teas.length ? teas[teas.length - 1] : null;
+  field.style.background = tea ? tea.colour : 'var(--paper)';
+  field.dataset.on = tea && tea.onColour !== '#111111' ? 'paper' : 'ink';
+  $$('.slit__imgs img').forEach((im, j) => im.classList.toggle('is-on', tea && j === teas.indexOf(tea)));
+}
+
+function scaleFrame(p) {
+  const H = stage.clientHeight;
+  const n = STOPS.length - 1;
+  const u = clamp(p) * n;
+  const i = Math.min(Math.floor(u), n - 1);
+  const k = u - i;
+  const move = smooth(HOLD, 1, k);
+  const ox = lerp(STOPS[i], STOPS[i + 1], move);
+  const at = move < 0.5 ? i : i + 1;          // stop the screen belongs to
+  const isTea = (s) => s >= 1 && s <= teas.length;
+
+  // The slit opens while the line rests on a tea, and closes before it moves.
+  const open = isTea(i) && k < HOLD ? smooth(0.04, 0.16, k) * (1 - smooth(0.42, 0.54, k)) : 0;
+  const h = open * SLIT * H;
+  const lineY = (1 - ox) * H;
+  const up = 1 - ox;                          // share of the opening that goes upward
+  const topY = lineY - h * up;
+  const botY = lineY + h * (1 - up);
+
+  gsap.set(edgeTop, { y: topY });
+  gsap.set(edgeBot, { y: botY });
+  slit.style.transform = `translateY(${topY}px)`;
+  slit.style.height = `${h}px`;
+  field.style.top = `${botY}px`;
+  setColour(at);
+
+  // Light teas rest on the line; dark teas hang from it.
+  const ref = isTea(at) ? teas[at - 1] : null;
+  const rest = ref ? ref.line <= 0.5 : ox <= 0.5;
+  const onField = !rest;
+  const onColour = field.dataset.on === 'paper' ? 'var(--paper)' : 'var(--ink)';
+
+  // The numeral counts the oxidation and thickens with it.
+  numV.textContent = Math.round(ox * 100);
+  num.style.fontWeight = Math.round(200 + 600 * clamp(ox / 0.76));
+  const nh = num.offsetHeight;
+  if (innerWidth < 900) {
+    // Narrow screens: the numeral waits under the header instead of riding the line.
+    const y = 76;
+    num.style.transform = `translateY(${y}px)`;
+    num.style.color = botY < y + nh * 0.5 ? onColour : 'var(--ink)';
+  } else {
+    num.style.transform = `translateY(${rest ? topY - nh - 4 : botY + 14}px)`;
+    num.style.color = onField ? onColour : 'var(--ink)';
+  }
+  num.style.opacity = at >= teas.length + 1 ? 1 - smooth(0, 0.3, k) : 1;
+
+  // The tea itself is written only while the line rests on it.
+  const holding = isTea(i) && k < 0.5;
+  showTea(holding ? i - 1 : -1, rest);
+  const th = teaBox.offsetHeight;
+  teaBox.style.transform = `translateY(${rest ? topY - th - 20 : botY + 24}px)`;
+  teaBox.style.color = onField ? onColour : 'var(--ink)';
+  teaBox.style.setProperty('--btn-inv', onField ? field.style.background : 'var(--paper)');
+
+  // Intro, cue and the closing line.
+  const introOut = smooth(0.25, 0.6, u);
+  intro.style.opacity = 1 - introOut;
+  intro.style.transform = `translateY(${-introOut * 40}px)`;
+  cue.style.opacity = 1 - smooth(0.05, 0.3, u);
+  end.style.opacity = smooth(n - 1.6, n - 1.2, u);
+
+  // The header sits on whatever is behind it.
+  setFg(botY < 72 && field.dataset.on === 'paper' ? 'paper' : 'ink');
+}
+
+function scaleScene() {
+  ScrollTrigger.create({
+    trigger: '.scale',
+    start: 'top top',
+    end: 'bottom bottom',
+    onUpdate: (self) => scaleFrame(self.progress),
+    onRefresh: (self) => scaleFrame(self.progress),
+    onLeave: () => setFg('ink'),
+  });
+}
+
+/* ================================================================== */
+/* Act 2. The screen is the cup                                        */
+/* ================================================================== */
+
+const steep = { sel: 4, start: 0, raf: 0, down: false };
+
 function renderPicker() {
-  $('.ritual__picker').innerHTML = teas.map((tea, i) => `
-    <button class="pick" type="button" role="radio" aria-checked="${i === 4}" data-pick="${i}" data-tea="${tea.no}">
-      <span class="pick__name" data-tf="${i}:name"></span><span class="pick__sw"></span>
+  $('.steep__picker').innerHTML = teas.map((tea, i) => `
+    <button class="pick" type="button" role="radio" aria-checked="${i === steep.sel}" data-pick="${i}" data-tea="${tea.no}">
+      <span class="pick__sw"></span><span class="pick__name">${esc(tf(tea).name)}</span>
     </button>`).join('');
 }
 
-function renderOrigins() {
-  $('.origins__list').innerHTML = teas.map((tea, i) => `
-    <li class="origin" data-tea="${tea.no}" data-idx="${i}">
-      <span class="origin__place" data-tf="${i}:origin"></span>
-      <span class="origin__han" data-tf-other="${i}:origin"></span>
-      <span class="origin__tea" data-tf="${i}:name"></span>
-      <img class="origin__img" src="img/${tea.img}.webp" alt="" loading="lazy" />
-    </li>`).join('');
-  $('.origins__float-inner').innerHTML = teas.map((tea) => `<img src="img/${tea.img}.webp" alt="" />`).join('');
+function steepLabels() {
+  const tea = teas[steep.sel];
+  $('.steep__target-label').textContent = T('ritual.target', { t: tea.first, c: tea.temp });
+  $('.steep__sub').textContent = T(hover ? 'steep.sub' : 'steep.subTouch');
+  $('.steep__hold span').textContent = T(steep.down ? 'ritual.holding' : 'ritual.hold');
 }
 
-function renderShop() {
-  const mark = '<svg class="can__mark" viewBox="11 258 845 1000" aria-hidden="true"><path fill="currentColor" d="M140 1258Q116 1258 93.5 1254.0Q71 1250 54 1241V1118Q68 1122 87.0 1125.0Q106 1128 122 1128Q166 1128 185.0 1107.5Q204 1087 216 1061L253 976L251 1101L11 492H172L331 925H271L430 492H591L357 1089Q335 1145 303.0 1183.0Q271 1221 230.5 1239.5Q190 1258 140 1258ZM611.0 1038V492H761.0V1038ZM516.0 378V258H856.0V378Z"/></svg>';
-  $('.shop__grid').innerHTML = teas.map((tea, i) => `
-    <li class="item" data-tea="${tea.no}">
-      <div class="can ${tea.line > 0.5 ? 'can--below' : ''}" aria-hidden="true">
-        <span class="can__name" data-tf="${i}:name"></span>${mark}<span class="can__no">${tea.no}</span>
-      </div>
-      <div class="item__row"><span class="item__name" data-tf="${i}:name"></span><span class="item__price"><span data-price="${i}"></span> / <span data-i18n="shop.size"></span></span></div>
-      <button class="btn-line" type="button" data-add="${i}" data-cursor="add"><span data-i18n="tea.add"></span></button>
-    </li>`).join('');
+function steepFill(f, el) {
+  const liquid = $('.steep__liquid');
+  liquid.style.clipPath = `inset(${(1 - f) * 100}% 0 0 0)`;
+  const w = Math.round(200 + 600 * f);
+  $$('.steep__num').forEach((n) => (n.style.fontWeight = w));
+  $$('.steep__v').forEach((v) => (v.textContent = el.toFixed(1)));
+  $('.steep').classList.toggle('is-on-liquid', f > 0.86);
 }
 
-/* ------------------------------------------------------------------ */
-/* Splitting: characters for the hero, words (or hanzi) for reading    */
-/* ------------------------------------------------------------------ */
-
-const fixedWeights = () => {
-  const map = new Map();
-  teas.forEach((tea) => { map.set(tea.en.name, tea.weight); map.set(tea.zh.name, tea.weight); });
-  map.set('200', 200); map.set('二百', 200); map.set('800', 800); map.set('八百', 800);
-  return map;
-};
-
-function splitChars(el) {
-  const text = el.textContent;
-  el.innerHTML = Array.from(text).map((c) => `<span class="char">${c === ' ' ? '&nbsp;' : esc(c)}</span>`).join('');
+function selectSteep(i) {
+  steep.sel = i;
+  $('.steep').dataset.tea = teas[i].no;
+  $$('.pick').forEach((p, j) => p.setAttribute('aria-checked', String(j === i)));
+  $('.steep__verdict').textContent = '';
+  $('.steep__liquid').classList.remove('is-over');
+  const s = { f: 1 - (parseFloat($('.steep__liquid').style.clipPath.match(/[\d.]+/)?.[0] || 100) / 100) };
+  gsap.to(s, { f: 0, duration: reduce ? 0 : 0.6, ease: 'power3.inOut', onUpdate: () => steepFill(s.f, 0) });
+  steepLabels();
 }
 
-function splitWords(el) {
-  const text = el.textContent.trim();
-  const fixed = fixedWeights();
-  let tokens;
-  if (lang === 'zh') {
-    const names = [...fixed.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const re = new RegExp(`(${names.join('|')})`);
-    tokens = text.split(re).filter(Boolean).flatMap((part) => (fixed.has(part) ? [part] : Array.from(part)));
-  } else {
-    tokens = text.split(/\s+/);
+function initSteep() {
+  const sec = $('.steep');
+  const hold = $('.steep__hold');
+  sec.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pick]');
+    if (b) selectSteep(+b.dataset.pick);
+  });
+  $('.steep__picker').addEventListener('keydown', (e) => {
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    const n = (steep.sel + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + teas.length) % teas.length;
+    selectSteep(n);
+    $$('.pick')[n].focus();
+  });
+
+  const tick = () => {
+    const tea = teas[steep.sel];
+    const el = (performance.now() - steep.start) / 1000;
+    steepFill(clamp(el / (tea.first * 2)), el);
+    $('.steep__liquid').classList.toggle('is-over', el > tea.first * 1.3);
+    steep.raf = requestAnimationFrame(tick);
+  };
+  const down = (e) => {
+    if (steep.down) return;
+    if (e && e.cancelable) e.preventDefault();
+    steep.down = true;
+    hold.classList.add('is-down');
+    $('.steep__verdict').textContent = '';
+    $('.steep__liquid').classList.remove('is-over');
+    steep.start = performance.now();
+    steepLabels();
+    tick();
+  };
+  const up = () => {
+    if (!steep.down) return;
+    steep.down = false;
+    cancelAnimationFrame(steep.raf);
+    hold.classList.remove('is-down');
+    const tea = teas[steep.sel];
+    const el = (performance.now() - steep.start) / 1000;
+    const r = el / tea.first;
+    $('.steep__verdict').textContent = T(r < 0.75 ? 'ritual.under' : r <= 1.3 ? 'ritual.ok' : 'ritual.over', { s: el.toFixed(1) });
+    steepLabels();
+  };
+  hold.addEventListener('pointerdown', down);
+  if (hover) {
+    sec.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('button, a, input')) return;
+      down(e);
+    });
   }
-  el.innerHTML = tokens.map((w) => {
-    const bare = w.replace(/[.,:;。，：；]/g, '');
-    const fw = fixed.get(bare);
-    return `<span class="word"${fw ? ` data-fixed="${fw}" style="font-weight:${fw}"` : ''}>${esc(w)}</span>`;
-  }).join(lang === 'zh' ? '' : ' ');
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+  hold.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(e); });
+  hold.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') up(); });
+  hold.addEventListener('blur', up);
+  hold.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
+/* Act 3. The shelf is the colour scale                                */
+/* ================================================================== */
+
+let openCol = 4;
+
+function renderShelf() {
+  $('.shelf__row').innerHTML = teas.map((tea, i) => {
+    const x = tf(tea);
+    const other = tea[lang === 'zh' ? 'en' : 'zh'];
+    return `
+    <li class="col ${tea.line > 0.5 ? 'is-below' : ''} ${i === openCol ? 'is-open' : ''}" data-tea="${tea.no}" data-i="${i}">
+      <button class="col__hit" type="button" aria-expanded="${i === openCol}" aria-controls="col-${i}" aria-label="${esc(T('shelf.open', { n: x.name }))}"></button>
+      <span class="col__no">${tea.no}</span>
+      <span class="col__tag">${esc(x.name)}</span>
+      <div class="col__body" id="col-${i}">
+        <div class="col__text">
+          <div><h3 class="col__name">${esc(x.name)}</h3><p class="col__alt">${esc(other.name)}, ${esc(x.kind)}</p></div>
+          <dl class="col__meta">
+            <dt>${esc(T('meta.origin'))}</dt><dd>${esc(x.origin)}</dd>
+            <dt>${esc(T('meta.notes'))}</dt><dd>${esc(x.notes)}</dd>
+            <dt>${esc(T('meta.brew'))}</dt><dd>${esc(T('brew', { c: tea.temp, t: tea.first, n: x.steeps }))}</dd>
+          </dl>
+          <div class="col__buy"><span class="col__price">${price(lang, tea)} / ${esc(T('shop.size'))}</span>
+            <button class="btn-line" type="button" data-add="${i}"><span>${esc(T('tea.add'))}</span></button></div>
+        </div>
+        <figure class="col__photo"><img src="img/${tea.photo}.webp" alt="" loading="lazy" /></figure>
+      </div>
+    </li>`;
+  }).join('');
+}
+
+function setOpen(i) {
+  if (i === openCol) return;
+  openCol = i;
+  $$('.col').forEach((c, j) => {
+    c.classList.toggle('is-open', j === i);
+    $('.col__hit', c).setAttribute('aria-expanded', String(j === i));
+  });
+}
+
+function initShelf() {
+  const row = $('.shelf__row');
+  row.addEventListener('click', (e) => {
+    const hit = e.target.closest('.col__hit');
+    if (hit) setOpen(+hit.closest('.col').dataset.i);
+  });
+  if (hover) {
+    row.addEventListener('pointerover', (e) => {
+      const c = e.target.closest('.col');
+      if (c) setOpen(+c.dataset.i);
+    });
+  }
+}
+
+/* ================================================================== */
 /* Language                                                            */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 
 function applyLang() {
   root.lang = lang === 'zh' ? 'zh-Hans' : 'en';
   document.title = T('title');
   $$('[data-i18n]').forEach((el) => (el.textContent = T(el.dataset.i18n)));
   $$('[data-i18n-ph]').forEach((el) => (el.placeholder = T(el.dataset.i18nPh)));
-  $$('[data-tf]').forEach((el) => {
-    const [i, f] = el.dataset.tf.split(':');
-    el.textContent = tf(teas[i])[f];
-  });
-  $$('[data-tf-other]').forEach((el) => {
-    const [i, f] = el.dataset.tfOther.split(':');
-    el.textContent = teas[i][lang === 'zh' ? 'en' : 'zh'][f];
-  });
-  $$('[data-price]').forEach((el) => (el.textContent = price(lang, teas[el.dataset.price])));
   $$('.lang__opt').forEach((o) => o.classList.toggle('is-on', o.dataset.lang === lang));
   $('.lang').setAttribute('aria-label', T('lang.switch'));
-  $('.hero__title').setAttribute('aria-label', T('hero.aria'));
-  $$('[data-split]').forEach(splitChars);
-  $$('[data-words]').forEach(splitWords);
-  heroBase();
-  updateRitualLabels();
+  renderPicker();
+  renderShelf();
+  steepLabels();
+  if (shown >= 0) { const s = shown; shown = -1; teaInner.innerHTML = teaMarkup(s); shown = s; }
   renderBag();
 }
 
 function switchLang() {
   const next = lang === 'en' ? 'zh' : 'en';
   const wipe = $('.wipe');
-  const tea = teas[Math.floor(Math.random() * teas.length)];
-  wipe.style.setProperty('--tea', tea.colour);
-  const go = () => {
-    lang = next;
-    saveLang(lang);
-    applyLang();
-    ScrollTrigger.refresh();
-  };
+  wipe.style.setProperty('--tea', teas[Math.floor(Math.random() * teas.length)].colour);
+  const go = () => { lang = next; saveLang(lang); applyLang(); ScrollTrigger.refresh(); };
   if (reduce) return go();
   gsap.timeline()
     .set(wipe, { transformOrigin: '50% 100%' })
@@ -168,356 +365,9 @@ function switchLang() {
     .to(wipe, { scaleY: 0, duration: 0.6, ease: 'power3.inOut', delay: 0.05 });
 }
 
-/* ------------------------------------------------------------------ */
-/* Theme + the line                                                    */
-/* ------------------------------------------------------------------ */
-
-const line = $('.line');
-const lineLabel = $('.line__label');
-const lineY = gsap.quickTo(line, 'y', { duration: reduce ? 0 : 1, ease: 'power3.out' });
-let lineFrac = 0.5;
-
-function setFg(name) {
-  if (root.dataset.fg === name) return;
-  root.dataset.fg = name;
-  root.style.setProperty('--fg', name === 'paper' ? 'var(--paper)' : 'var(--ink)');
-  root.style.setProperty('--fg-inv', name === 'paper' ? 'var(--ink)' : 'var(--paper)');
-}
-
-function setLine(frac, label = '') {
-  if (frac == null) { line.classList.add('is-hidden'); return; }
-  line.classList.remove('is-hidden');
-  lineFrac = frac;
-  lineY(window.innerHeight * (1 - frac));
-  lineLabel.textContent = label;
-}
-
-/* ------------------------------------------------------------------ */
-/* Hero: weight ramps across the headline, the cursor mirrors it       */
-/* ------------------------------------------------------------------ */
-
-let heroChars = [];
-const pointer = { x: -9999, y: -9999 };
-
-function heroBase() {
-  heroChars = $$('.hero .char');
-  const n = heroChars.length;
-  heroChars.forEach((c, i) => {
-    c._base = Math.round(lerp(200, 800, n > 1 ? i / (n - 1) : 0));
-    c._w = c._base;
-    c.style.fontWeight = c._base;
-  });
-}
-
-let heroVisible = true;
-function heroTick() {
-  if (!heroVisible || !fine || reduce || !root.classList.contains('is-loaded')) return;
-  for (const c of heroChars) {
-    const r = c.getBoundingClientRect();
-    const dx = pointer.x - (r.left + r.width / 2);
-    const dy = pointer.y - (r.top + r.height / 2);
-    const d = Math.hypot(dx, dy);
-    const infl = clamp(1 - d / 380);
-    const target = lerp(c._base, 1000 - c._base, infl * infl);
-    c._w = lerp(c._w, target, 0.14);
-    c.style.fontWeight = Math.round(c._w);
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Intro                                                               */
-/* ------------------------------------------------------------------ */
-
-function intro(lenis) {
-  if (reduce) { root.classList.add('is-loaded'); setFg('ink'); setLine(0.5); return; }
-  lenis.stop();
-  window.scrollTo(0, 0);
-  setFg('paper');
-  gsap.set(line, { y: innerHeight / 2, scaleX: 0 });
-  const num = $('.intro__num');
-  const counter = { v: 0 };
-  heroChars.forEach((c) => (c.style.fontWeight = 200));
-  gsap.timeline({ defaults: { ease: 'power3.inOut' } })
-    .to(counter, { v: 100, duration: 1.7, ease: 'power2.inOut', onUpdate: () => (num.textContent = Math.round(counter.v)) }, 0)
-    .to(line, { scaleX: 1, duration: 1.7, ease: 'power2.inOut' }, 0)
-    .to('.intro__count', { opacity: 0, duration: 0.3 }, 1.75)
-    .add(() => setFg('ink'), 1.9)
-    .to('.intro__half--top', { yPercent: -100, duration: 1.1 }, 1.9)
-    .to('.intro__half--bottom', { yPercent: 100, duration: 1.1 }, 1.9)
-    .from('.hero__row', { yPercent: (i) => (i ? -40 : 40), opacity: 0, duration: 1.2, ease: 'power4.out', stagger: 0.08 }, 2.05)
-    .to(heroChars, { fontWeight: (i) => heroChars[i]._base, duration: 1.4, ease: 'power2.out', stagger: 0.035 }, 2.1)
-    .from('.header, .hero__foot, .hero__ramp span', { opacity: 0, y: 12, duration: 0.8, stagger: 0.04, ease: 'power2.out' }, 2.5)
-    .add(() => { root.classList.add('is-loaded'); lenis.start(); ScrollTrigger.refresh(); }, 2.9);
-}
-
-/* ------------------------------------------------------------------ */
-/* Scroll scenes                                                       */
-/* ------------------------------------------------------------------ */
-
-function sectionThemes() {
-  $$('[data-line]').forEach((sec) => {
-    if (sec.dataset.line === 'scale') return;
-    ScrollTrigger.create({
-      trigger: sec,
-      start: 'top 50%',
-      end: 'bottom 50%',
-      onToggle: (self) => {
-        if (!self.isActive) return;
-        if (!sec.classList.contains('slit')) setFg(sec.dataset.fg || 'ink');
-        const v = sec.dataset.line;
-        setLine(v === 'none' ? null : parseFloat(v));
-      },
-    });
-  });
-}
-
-function slitScene() {
-  const win = $('.slit__window');
-  const img = $('.slit__window img');
-  ScrollTrigger.create({
-    trigger: '.slit',
-    start: 'top top',
-    end: 'bottom bottom',
-    scrub: true,
-    onUpdate: (self) => {
-      const p = self.progress;
-      const open = gsap.parseEase('power3.inOut')(clamp(p / 0.5));
-      const inset = `${(1 - open) * 50}%`;
-      win.style.clipPath = `inset(${inset} 0 ${inset} 0)`;
-      img.style.transform = `scale(${lerp(1.25, 1, clamp(p / 0.9))})`;
-      setFg(open > 0.4 ? 'paper' : 'ink');
-      const words = $$('.slit__text .word');
-      const k = clamp((p - 0.42) / 0.4) * (words.length + 2);
-      words.forEach((w, i) => {
-        const a = clamp(k - i);
-        w.style.opacity = a;
-        w.style.transform = `translateY(${(1 - a) * 0.3}em)`;
-      });
-    },
-  });
-}
-
-let scaleTween;
-function scaleScene() {
-  const track = $('.scale__track');
-  const hudNum = $('.scale__hud-num');
-  const hud = $('.scale__hud');
-  const pips = $$('.scale__pips i');
-  const dist = () => track.scrollWidth - innerWidth;
-  scaleTween = gsap.to(track, {
-    x: () => -dist(),
-    ease: 'none',
-    scrollTrigger: {
-      trigger: '.scale',
-      pin: true,
-      scrub: 0.8,
-      start: 'top top',
-      end: () => `+=${dist() * 1.15}`,
-      invalidateOnRefresh: true,
-      onToggle: (self) => self.isActive && update(self.progress),
-      onUpdate: (self) => update(self.progress),
-    },
-  });
-  function update(p) {
-    const f = p * (teas.length - 1);
-    const a = Math.floor(f);
-    const b = Math.min(a + 1, teas.length - 1);
-    const k = gsap.parseEase('power2.inOut')(f - a);
-    const ox = lerp(teas[a].line, teas[b].line, k);
-    const i = Math.round(f);
-    const dark = teas[i].onColour !== '#111111';
-    setFg(dark ? 'paper' : 'ink');
-    hud.style.setProperty('--hud', dark ? 'var(--paper)' : 'var(--ink)');
-    hudNum.textContent = Math.round(ox * 100);
-    pips.forEach((pip, j) => pip.classList.toggle('is-on', j === i));
-    setLine(ox);
-  }
-  $$('.panel').forEach((panel) => {
-    const photo = $$('.panel__photo img', panel);
-    const name = $('.panel__name', panel);
-    const han = $('.panel__han', panel);
-    const st = { containerAnimation: scaleTween, trigger: panel, start: 'left right', end: 'right left', scrub: true };
-    gsap.fromTo(photo, { xPercent: -7 }, { xPercent: 7, ease: 'none', scrollTrigger: st });
-    gsap.fromTo(name, { x: () => innerWidth * 0.12 }, { x: () => -innerWidth * 0.12, ease: 'none', scrollTrigger: { ...st } });
-    gsap.fromTo(han, { yPercent: 12 }, { yPercent: -12, ease: 'none', scrollTrigger: { ...st } });
-  });
-}
-
-function manifestoScene() {
-  ScrollTrigger.create({
-    trigger: '.manifesto',
-    start: 'top 75%',
-    end: 'bottom 70%',
-    scrub: true,
-    onUpdate: (self) => {
-      const words = $$('.manifesto__text .word');
-      const k = self.progress * (words.length + 6);
-      words.forEach((w, i) => {
-        const d = k - i;
-        const on = clamp(d / 2);
-        w.style.color = on > 0.5 ? 'var(--ink)' : 'var(--rule)';
-        if (w.dataset.fixed) return;
-        const peak = clamp(d / 2) * (1 - clamp((d - 2) / 6) * 0.5);
-        w.style.fontWeight = Math.round(200 + 600 * peak);
-      });
-    },
-  });
-}
-
-function stripScene(lenis) {
-  const row = $('.strip__row');
-  gsap.fromTo(row, { x: 0 }, {
-    x: () => -(row.scrollWidth - innerWidth * 0.9),
-    ease: 'none',
-    scrollTrigger: { trigger: '.strip', start: 'top bottom', end: 'bottom top', scrub: 0.6, invalidateOnRefresh: true },
-  });
-  const skew = gsap.quickTo($$('.strip figure'), 'skewX', { duration: 0.5, ease: 'power3.out' });
-  lenis.on('scroll', ({ velocity }) => skew(clamp(velocity * -0.25, -7, 7)));
-}
-
-function footerScene() {
-  gsap.to('.footer__stroke', {
-    scaleX: 1, ease: 'none',
-    scrollTrigger: { trigger: '.footer', start: 'top 85%', end: 'top 20%', scrub: 0.6 },
-  });
-}
-
-function heroScene() {
-  gsap.to('.hero__row:not(.hero__row--2)', { xPercent: -8, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
-  gsap.to('.hero__row--2', { xPercent: 6, ease: 'none', scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true } });
-  ScrollTrigger.create({ trigger: '.hero', start: 'top top', end: 'bottom top', onToggle: (s) => (heroVisible = s.isActive) });
-}
-
-/* ------------------------------------------------------------------ */
-/* Ritual: press and hold                                              */
-/* ------------------------------------------------------------------ */
-
-const ritual = { sel: 4, start: 0, raf: 0, down: false };
-
-function updateRitualLabels() {
-  const tea = teas[ritual.sel];
-  const mark = $('.vessel__mark-label');
-  if (mark) mark.textContent = T('ritual.target', { t: tea.first, c: tea.temp });
-  const holdText = $('.hold__text');
-  if (holdText) holdText.textContent = T(ritual.down ? 'ritual.holding' : 'ritual.hold');
-}
-
-function selectTea(i) {
-  ritual.sel = i;
-  const tea = teas[i];
-  $$('.pick').forEach((p, j) => p.setAttribute('aria-checked', String(j === i)));
-  $('.vessel').dataset.tea = tea.no;
-  $('.ritual__photo').dataset.tea = tea.no;
-  const img = $('.ritual__photo img');
-  gsap.to(img, { opacity: 0, duration: 0.25, onComplete: () => { img.src = `img/${tea.img}.webp`; gsap.to(img, { opacity: 1, duration: 0.5 }); } });
-  resetVessel();
-  $('.ritual__verdict').textContent = '';
-  updateRitualLabels();
-}
-
-function resetVessel() {
-  gsap.to('.vessel__liquid', { scaleY: 0, duration: 0.6, ease: 'power3.inOut' });
-  gsap.to('.hold__fill', { scaleX: 0, duration: 0.4 });
-  $('.vessel__liquid').classList.remove('is-over');
-  $('.vessel__secs').textContent = '0.0';
-}
-
-function initRitual() {
-  const hold = $('.hold');
-  const liquid = $('.vessel__liquid');
-  const fill = $('.hold__fill');
-  const secs = $('.vessel__secs');
-
-  $('.ritual__picker').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-pick]');
-    if (b) selectTea(+b.dataset.pick);
-  });
-  $('.ritual__picker').addEventListener('keydown', (e) => {
-    if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
-    e.preventDefault();
-    const dir = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
-    const n = (ritual.sel + dir + teas.length) % teas.length;
-    selectTea(n);
-    $$('.pick')[n].focus();
-  });
-
-  const tick = () => {
-    const tea = teas[ritual.sel];
-    const el = (performance.now() - ritual.start) / 1000;
-    const max = tea.first * 2;
-    const f = clamp(el / max);
-    liquid.style.transform = `scaleY(${f})`;
-    fill.style.transform = `scaleX(${f})`;
-    liquid.classList.toggle('is-over', el > tea.first * 1.3);
-    secs.textContent = el.toFixed(1);
-    ritual.raf = requestAnimationFrame(tick);
-  };
-  const down = (e) => {
-    if (ritual.down) return;
-    if (e) e.preventDefault();
-    ritual.down = true;
-    hold.classList.add('is-down');
-    liquid.classList.remove('is-over');
-    gsap.killTweensOf([liquid, fill]);
-    ritual.start = performance.now();
-    updateRitualLabels();
-    $('.ritual__verdict').textContent = '';
-    tick();
-  };
-  const up = () => {
-    if (!ritual.down) return;
-    ritual.down = false;
-    cancelAnimationFrame(ritual.raf);
-    hold.classList.remove('is-down');
-    const tea = teas[ritual.sel];
-    const el = (performance.now() - ritual.start) / 1000;
-    const r = el / tea.first;
-    const key = r < 0.75 ? 'ritual.under' : r <= 1.3 ? 'ritual.ok' : 'ritual.over';
-    $('.ritual__verdict').textContent = T(key, { s: el.toFixed(1) });
-    updateRitualLabels();
-    gsap.to(fill, { scaleX: 0, duration: 0.6, ease: 'power3.out' });
-  };
-  hold.addEventListener('pointerdown', down);
-  window.addEventListener('pointerup', up);
-  window.addEventListener('pointercancel', up);
-  hold.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(e); });
-  hold.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') up(); });
-  hold.addEventListener('blur', up);
-  hold.addEventListener('contextmenu', (e) => e.preventDefault());
-}
-
-/* ------------------------------------------------------------------ */
-/* Origins: the photo follows the cursor and opens along a line        */
-/* ------------------------------------------------------------------ */
-
-function initOrigins() {
-  if (!fine) return;
-  const list = $('.origins__list');
-  const float = $('.origins__float');
-  const inner = $('.origins__float-inner');
-  const imgs = $$('img', inner);
-  const fx = gsap.quickTo(float, 'x', { duration: 0.7, ease: 'power3.out' });
-  const fy = gsap.quickTo(float, 'y', { duration: 0.7, ease: 'power3.out' });
-  const rot = gsap.quickTo(float, 'rotation', { duration: 0.9, ease: 'power3.out' });
-  let lastX = 0;
-  list.addEventListener('pointerenter', () => gsap.to(float, { clipPath: 'inset(0% 0 0% 0)', duration: 0.7, ease: 'power3.out' }));
-  list.addEventListener('pointerleave', () => gsap.to(float, { clipPath: 'inset(50% 0 50% 0)', duration: 0.5, ease: 'power3.in' }));
-  list.addEventListener('pointermove', (e) => {
-    fx(e.clientX + 32);
-    fy(e.clientY - 190);
-    rot(clamp((e.clientX - lastX) * 0.4, -8, 8));
-    lastX = e.clientX;
-    const row = e.target.closest('.origin');
-    if (!row) return;
-    const i = +row.dataset.idx;
-    imgs.forEach((im, j) => im.classList.toggle('is-on', j === i));
-    inner.style.background = teas[i].colour;
-  });
-}
-
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 /* Bag                                                                 */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 
 const BAG_KEY = 'yi-bag';
 let bag = {};
@@ -526,7 +376,6 @@ const saveBag = () => { try { localStorage.setItem(BAG_KEY, JSON.stringify(bag))
 
 function renderBag() {
   const list = $('.bag__items');
-  if (!list) return;
   const entries = teas.map((tea, i) => ({ tea, i, q: bag[tea.slug] || 0 })).filter((e) => e.q > 0);
   const count = entries.reduce((s, e) => s + e.q, 0);
   $('.bag-btn__count').textContent = count;
@@ -543,41 +392,32 @@ function renderBag() {
       </div>
       <span class="bag__line-price">${money(lang, tea.usd * q, tea.cny * q)}</span>
     </li>`).join('');
-  const usd = entries.reduce((s, e) => s + e.tea.usd * e.q, 0);
-  const cny = entries.reduce((s, e) => s + e.tea.cny * e.q, 0);
-  $('.bag__sum').textContent = money(lang, usd, cny);
+  $('.bag__sum').textContent = money(lang, entries.reduce((s, e) => s + e.tea.usd * e.q, 0), entries.reduce((s, e) => s + e.tea.cny * e.q, 0));
   $('.bag__empty').hidden = count > 0;
   $('.bag__foot').hidden = count === 0;
 }
 
-function addToBag(i, fromEl) {
+function addToBag(i, btn) {
   const tea = teas[i];
   bag[tea.slug] = (bag[tea.slug] || 0) + 1;
   saveBag();
   const target = $('.bag-btn__count');
-  const done = () => {
-    renderBag();
-    target.classList.remove('is-bump');
-    void target.offsetWidth;
-    target.classList.add('is-bump');
-  };
-  const btn = fromEl.closest('[data-add]');
-  if (btn) {
-    const label = $('span', btn);
-    btn.classList.add('is-done');
-    label.textContent = T('tea.added');
-    setTimeout(() => { btn.classList.remove('is-done'); label.textContent = T('tea.add'); }, 1600);
-  }
+  const label = $('span', btn);
+  btn.classList.add('is-done');
+  label.textContent = T('tea.added');
+  setTimeout(() => { btn.classList.remove('is-done'); label.textContent = T('tea.add'); }, 1600);
+  const done = () => { renderBag(); target.classList.remove('is-bump'); void target.offsetWidth; target.classList.add('is-bump'); };
   if (reduce) return done();
-  const src = (fromEl.closest('.item')?.querySelector('.can') || fromEl).getBoundingClientRect();
+  // A small canister, with its line, travels to the bag.
+  const src = btn.getBoundingClientRect();
   const dst = target.getBoundingClientRect();
   const fly = document.createElement('div');
   fly.className = 'flyer';
-  fly.style.cssText = `left:${src.left}px;top:${src.top}px;width:${src.width}px;height:${src.height}px;background:${tea.colour}`;
+  fly.style.cssText = `left:${src.left}px;top:${src.top - 40}px;width:28px;height:44px;background:${tea.colour};box-shadow:inset 0 -${Math.round(44 * tea.line)}px 0 -${Math.round(44 * tea.line) - 1.5}px ${tea.onColour}`;
   document.body.appendChild(fly);
   gsap.timeline({ onComplete: () => { fly.remove(); done(); } })
-    .to(fly, { x: dst.left - src.left, width: dst.width, duration: 0.8, ease: 'power3.inOut' }, 0)
-    .to(fly, { y: dst.top - src.top, height: dst.height, duration: 0.8, ease: 'power4.in' }, 0);
+    .to(fly, { x: dst.left - src.left, duration: 0.8, ease: 'power3.inOut' }, 0)
+    .to(fly, { y: dst.top - src.top + 40, scale: 0.5, duration: 0.8, ease: 'power4.in' }, 0);
 }
 
 function initBag(lenis) {
@@ -620,99 +460,55 @@ function initBag(lenis) {
   });
 }
 
-/* ------------------------------------------------------------------ */
-/* Cursor                                                              */
-/* ------------------------------------------------------------------ */
-
-function initCursor() {
-  if (!fine || reduce) return;
-  root.classList.add('has-cursor');
-  const cur = $('.cursor');
-  const bar = $('.cursor__bar');
-  const label = $('.cursor__label');
-  const cx = gsap.quickTo(cur, 'x', { duration: 0.25, ease: 'power3.out' });
-  const cy = gsap.quickTo(cur, 'y', { duration: 0.25, ease: 'power3.out' });
-  const sx = gsap.quickTo(bar, 'scaleX', { duration: 0.4, ease: 'power3.out' });
-  let lx = 0;
-  let ly = 0;
-  window.addEventListener('pointermove', (e) => {
-    pointer.x = e.clientX;
-    pointer.y = e.clientY;
-    cx(e.clientX);
-    cy(e.clientY);
-    const v = Math.hypot(e.clientX - lx, e.clientY - ly);
-    sx(1 + Math.min(v / 18, 3));
-    lx = e.clientX;
-    ly = e.clientY;
-  });
-  document.addEventListener('pointerover', (e) => {
-    const el = e.target.closest('[data-cursor], a, button');
-    if (!el) { cur.classList.remove('is-active'); label.textContent = ''; return; }
-    cur.classList.add('is-active');
-    const k = el.dataset.cursor;
-    label.textContent = k ? T(`cursor.${k}`) : '';
-  });
-  document.addEventListener('pointerleave', () => cx(-100));
-}
-
-/* ------------------------------------------------------------------ */
-/* Newsletter                                                          */
-/* ------------------------------------------------------------------ */
-
 function initLetter() {
-  const form = $('.letter');
-  form.addEventListener('submit', (e) => {
+  $('.letter').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = $('#email');
-    const msg = $('.letter__msg');
     const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.value.trim());
-    msg.textContent = T(ok ? 'footer.ok' : 'footer.err');
+    $('.letter__msg').textContent = T(ok ? 'footer.ok' : 'footer.err');
     input.setAttribute('aria-invalid', String(!ok));
     if (ok) input.value = '';
   });
 }
 
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 /* Boot                                                                */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
 
-renderPanels();
-renderPicker();
-renderOrigins();
-renderShop();
+renderSlit();
 applyLang();
 
-const lenis = new Lenis({ lerp: 0.085, smoothWheel: !reduce });
+const lenis = new Lenis({ lerp: 0.09, smoothWheel: !reduce });
 lenis.on('scroll', ScrollTrigger.update);
-gsap.ticker.add((time) => { lenis.raf(time * 1000); heroTick(); });
+gsap.ticker.add((time) => lenis.raf(time * 1000));
 gsap.ticker.lagSmoothing(0);
 
 $$('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => {
-  const id = a.getAttribute('href');
-  const target = id === '#top' ? 0 : $(id);
-  if (target === null) return;
+  const target = $(a.getAttribute('href'));
+  if (!target) return;
   e.preventDefault();
-  lenis.scrollTo(target, { duration: reduce ? 0 : 1.6 });
+  lenis.scrollTo(target, { duration: reduce ? 0 : 1.4 });
 }));
 $('.lang').addEventListener('click', switchLang);
 
-initCursor();
-initRitual();
-initOrigins();
+scaleScene();
+initSteep();
+initShelf();
 initBag(lenis);
 initLetter();
-updateRitualLabels();
+selectSteep(steep.sel);
+ScrollTrigger.create({ trigger: '.steep', start: 'top 72px', end: 'bottom 72px', onToggle: (s) => s.isActive && setFg('ink') });
+ScrollTrigger.create({ trigger: '.footer', start: 'top 72px', end: 'bottom top', onToggle: (s) => setFg(s.isActive ? 'paper' : 'ink') });
 
+// One orchestrated entrance: the line is drawn along the bottom of the canister.
 if (!reduce) {
-  heroScene();
-  slitScene();
-  scaleScene();
-  manifestoScene();
-  stripScene(lenis);
-  footerScene();
+  gsap.timeline({ defaults: { ease: 'power3.out' } })
+    .from(edgeTop, { scaleX: 0, duration: 1.4, ease: 'power2.inOut' }, 0)
+    .from(edgeBot, { scaleX: 0, duration: 1.4, ease: 'power2.inOut' }, 0)
+    .from(num, { opacity: 0, duration: 1 }, 0.9)
+    .from('.intro > *', { y: 24, opacity: 0, duration: 1, stagger: 0.08 }, 1)
+    .from('.header, .cue', { opacity: 0, duration: 0.8 }, 1.2);
 }
-sectionThemes();
-intro(lenis);
 
-window.addEventListener('resize', () => setLine(line.classList.contains('is-hidden') ? null : lineFrac));
+addEventListener('resize', () => ScrollTrigger.refresh());
 document.fonts.ready.then(() => ScrollTrigger.refresh());
